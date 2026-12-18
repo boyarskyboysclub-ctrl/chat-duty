@@ -77,7 +77,7 @@ function dialog(m,title,msg,actions){
 }
 function start(){unlock();$('stamps').hidden=id!==10;let icon=$('icon').getContext('2d');icon.clearRect(0,0,64,64);icon.imageSmoothingEnabled=false;let prev=c;c=icon;let prop=[0,15,10,1,7,3,3,9,13,12,14,3,2,11][id];if(id===9||id===10)at(32,32,0,()=>{c.scale(1.7,1.7);if(id===9)tweet(0,0,0);else flag(0,0)});else if(id===7)put(portraits[13],32,32,.85);else if([3,8,11,13].includes(id))badge(({3:'pretzel',8:'stones',11:'grade',13:'gas'})[id],32,32,53);else if(id===4)sprite('h2',4,0,32,55,50);else if([2,6,7,9,11].includes(id))put(portraits[id],32,32,.85);else at(32,32,-.32,()=>item(prop,0,sizes.props[prop>>2][prop%4][1]*.16,50));c=prev;spoken=Math.floor(rnd()*chatter[id].length);upAt=-10;voiceCue=-1;voiceLine=-1;nextTalk=2.8;saidAt=-10;facing=1;resetBuild();beep(600);setupObjects();player={x:630,y:222,hp:100,max:100,speed:94,dmg:1,rate:1,range:73};pet={...player};enemies=[];loot=[];shots=[];fx=[];t=score=xp=spawn=fire=buff=wave=orb=flash=aoe=boost=0;cd=5;immune=1;boss=null;lvl=1;need=19;ui('play');for(let [x,y,i] of [[-176,0,0],[182,9,2],[-129,-41,1],[212,-26,1],[-86,113,0],[132,117,0]]){add(i);Object.assign(enemies.at(-1),{x:630+x,y:222+y})}}
 $('start').onclick=start;
-function hold(){if(mode==='pause')return ui('play');if(mode==='play')dialog('pause','Перекур','Жми на синергию, чтобы узнать эффект.'+recipeList(),[['Продолжить',()=>ui('play')],['Сменить героя',()=>ui('menu')]])}
+function hold(){if(mode==='pause')return ui('play');if(mode==='play')dialog('pause','Перекур','Галочкой отмечено то, что уже есть.'+recipeList(),[['Продолжить',()=>ui('play')],['Сменить героя',()=>ui('menu')]])}
 pause.onclick=hold;document.onvisibilitychange=()=>{if(document.hidden&&mode==='play')hold();musicTick()}
 function end(win){jingle(win?[392,494,587,784]:[330,294,220,110]);winning=win;finishAt=clock;mode="finish";pause.hidden=ability.hidden=true}
 function results(win){record=Math.max(score,record);try{localStorage.dutyBest=record}catch{}beep(win?800:90,.5);dialog('end',win?'Пермь спасена!':'Смену не вывезли', (win?'А я победил':'Ебанутым нет покоя')+'<br>'+time()+' · '+score+' убито · рекорд '+record+'<br>Событий '+eventHistory.length+' · Синергий '+evos.size+recipes().filter(r=>evos.has(r[1])).map(r=>'<br>'+r[3]).join(''),[['Ещё раз',start],['Выбрать героя',()=>ui('menu')]])}
@@ -132,7 +132,7 @@ function spawnVariant(){
 const perkQuotes=['Вдруг следущим взорвут пиво','Нихуя ты скорострел','Магнитные бури','Скорость - мое второе имя','Ваше здоровье','и так по кругу','Пиздец гремело да','Вот это мощно','Вот это броня','Пизда сзади','В Перми холодно','И током ебашить','Блядь, второй залп, сука...','Суп все лечит','Так что ускоряйся','И кусают сильно больно','Да убейте его уже','Красиво горит']
 ups.forEach((u,i)=>u[0]=perkQuotes[i])
 ups.push(
- ['ДИСК ЗДОРОВЬЯ','Раз в 3 с пластинка летит туда и обратно. По 22 урона за проход.',()=>perks.vinyl=1,'vinyl',1],
+ ['Встаешь и крутишься','Раз в 3 с крутишь тазом на синем диске. Два удара вокруг себя по 22 урона в радиусе 82.',()=>perks.waist=1,'waist',1],
  ['всех жестко затянуло','Раз в 8 с стягивает обычных врагов на 2 с. В финале взрыв на 40 урона.',()=>perks.pit=1,'pit',1],
  ['Так можно и послепнуть','Раз в 7 с оглушает обычных врагов в радиусе 160 на 1,15 с.',()=>perks.flashbulb=1,'flashbulb',1]
 )
@@ -143,10 +143,10 @@ const second=[
  ['Надо ехать разбираться в вопросе','Длинные руки. Снаряд отбрасывает обычных врагов.'],
  ['Грустный праздник','Гелий. Взрыв шара обездвиживает на 1,2 с.'],
  ['Спортсмены на месте','Пробежка. Пока ты бежишь, Макс кусает на 9 урона сильнее.'],
- ['И тут звучит та самая музыка','Би-сайд. Ещё один постер летит назад.'],
+ ['Вот это афиша, вот это я понимаю','Ещё один постер летит за спину.'],
  ['Ну че, смотрим и кринжуем))','Третья серия. Каждый третий взмах выпускает три клинка.'],
  ['Линара выпустили из убежища','Сдельная оплата. Линар бросает карты почти вдвое чаще.'],
- ['Угадайте песню','На бис. При ударе язык посылает звуковую волну.'],
+ ['Угадайте песню','При ударе язык посылает звуковую волну.'],
  ['Не ждём, а готовимся','Ретвит. Каждая четвёртая птица летит к следующей цели.'],
  ['Все что есть в любой тачки китайской','Встречка. Ещё семь машин едут навстречу колонне.'],
  ['Это была Я','Оставить после уроков. Учебники тормозят врагов на 0,45 с.'],
@@ -189,7 +189,7 @@ function level(){
    if(pool.includes(pick))opts.push(pool.splice(pool.indexOf(pick),1)[0])
  }
  while(opts.length<3)opts.push(pool.splice(Math.floor(rnd()*pool.length),1)[0])
- dialog('level','Уровень '+lvl,'Выбери усиление',opts.map(perkCard))
+ dialog('level','Уровень '+lvl,'Выбери усиление'+guide(),opts.map(perkCard))
 }
 function frost(o,r,duration){
  for(let e of enemies)if(!e.big&&dist(o,e)<=r+e.r)e.frozen=t+duration
@@ -203,7 +203,7 @@ function passives(dt){
    if(!perks[k]||timers[k]>t)return false
    timers[k]=t+delay;return true
  }
- clubSkills(p,dt,due)
+ periodicSkills(p,dt,due)
  if(due('regen',5))heal(2*perks.regen)
  if(due('ice',7))frost(p,150,1.5)
  if(due('mine',3)){
@@ -417,7 +417,7 @@ function tick(dt){
  if(mode!=='play')return;if(aoe&&boost<0){boost=4;ring(p,145,aoe*26*p.dmg,mint,null,true)}
  if(id===4){let dest=target||p,a=angle(pet,dest),s=Math.min(dist(pet,dest),dt*250);pet.x+=cos(a)*s;pet.y+=sin(a)*s}
  if(target&&fire<=0&&min<Math.min(230,Math.min(viewW,viewH)*.46))attack(target)
- for(let b of shots){b.life-=dt;if(b.life>1.695&&b.typ<20)continue;if(b.typ===16){turnDisc(b,p);if(b.life<=0)continue}if(b.typ===2&&perks.signature&&b.life<1.01){
+ for(let b of shots){b.life-=dt;if(b.life>1.695&&b.typ<20)continue;if(b.typ===2&&perks.signature&&b.life<1.01){
    if(!b.back){b.back=true;b.seen.clear();b.pierce=5}
    b.a=angle(b,p);b.speed=420;if(dist(b,p)<10){b.life=0;continue}
  }
@@ -441,7 +441,7 @@ function tick(dt){
  fx=fx.filter(f=>f.life>0);if(xp>=need&&mode==='play')level()
 }
 function projectile(b){if(b.life>1.695&&b.typ<20)return;
- if(b.typ===16)return recordArt(b.x,b.y,t*11,b.side?.75:1)
+ if(b.typ===16)return fishArt(b)
  if(b.typ===2)return badge('symbol',b.x,b.y,33,Math.PI/4)
  if(b.typ===11)return badge('book',b.x,b.y,31,b.a+t*7)
  if(b.hand&&b.typ!==10){let u=Math.max(0,1-(1.695-b.life)/.32);b={...b,x:b.x+Math.sign(cos(b.a))*39*u,y:b.y-24*u}}

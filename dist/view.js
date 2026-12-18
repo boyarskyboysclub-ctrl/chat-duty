@@ -34,7 +34,14 @@ function hero(p){
  if(mode==='finish'||mode==='end'){let age=clock-finishAt;frame=winning?(age<.15?0:9):(age<.2?6:age<.49?7:8)}
  if(immune>0&&immune<.78&&mode==='play'&&Math.floor(t*15)%2)c.globalAlpha=.6
  let size=H<300?70:W<390?88:92
- actor(id,p.x,feet,size+(frame===0?Math.round(sin(t*4)*1.3):0),frame,dir<0);c.globalAlpha=1
+ const spin=(t-timers.twist)/.84
+ if(spin>=0&&spin<1&&mode==='play'){
+   gymTurn(p,feet,spin)
+   const swivel=sin(spin*TAU)
+   c.save();c.translate(p.x,feet-6);c.rotate(.085*swivel)
+   c.scale(1-.15*Math.abs(swivel),1-(evos.has('squat')?.18:.04)*sin(Math.PI*spin))
+   actor(id,0,0,size,frame,dir<0);c.restore()
+ }else actor(id,p.x,feet,size+(frame===0?Math.round(sin(t*4)*1.3):0),frame,dir<0);c.globalAlpha=1
  if(id===9&&t-ultAt<.5){let v=t-ultAt;for(let j=0;j<12;j++){let a=j*TAU/12+v;line('M'+p.x+' '+(p.y-44)+' l'+cos(a)*74+' '+sin(a)*74,'#fffaae',2)}}
  if(id===9&&frame===4)tweet(p.x+dir*26,p.y-19,dir<0?Math.PI:0)
  if(id===3&&frame===0)item(1,p.x+dir*27,p.y-4,38)
@@ -770,12 +777,54 @@ function drawBlast(f){
  put(blastCel(f.palette,n),0,0,f.r/39)
  c.restore()
 }
-function recordArt(x,y,a,k){
- at(x,y,a,()=>{
+// Fixed blue base and pivoting, ribbed foot pads.
+function waistArt(x,y,turn,k,icon=false){
+ at(x,y,0,()=>{
    c.scale(k,k)
-   for(let [r,col] of [[15,ink],[13,mint],[12,ink],[10,'#614875'],[9,ink],[7,'#614875'],[6,ink],[5,pink],[2,white],[1,ink]])dot(0,0,r,col)
-   for(let j of [-1,1]){R(j*9-1,-3,2,6,white);R(j*7-1,-1,2,4,mint)}
+   const light='#98fbf6',blue='#218fdf',edge='#2949a0'
+   const deck=(dy,w,h,col)=>{for(let j=-h;j<=h;j++){
+     let u=Math.round(Math.sqrt(1-(j/h)**2)*w)
+     R(-u,dy+j,2*u+1,1,col)
+   }}
+   deck(5,25,11,ink);deck(4,23,10,edge);deck(3,22,9,light)
+   for(let i=-19;i<=19;i+=3)R(i,10-Math.round(i*i/81),1,3,ink)
+   deck(0,25,11,ink);deck(-2,24,11,light);deck(-2,22,10,blue)
+   c.save();c.translate(0,-2);c.scale(1,.46);c.rotate(turn)
+   for(let side of [-1,1]){
+     c.save();c.translate(9*side,0);c.rotate(.17*side)
+     R(-5,-12,11,23,ink);R(-4,10,9,5,ink);R(-4,-15,9,4,ink)
+     R(-4,-11,9,20,edge);R(-3,10,7,3,edge);R(-3,-13,7,4,edge)
+     for(let j=-10;j<=11;j+=4)R(-3,j,7,2,light)
+     c.restore()
+   }
+   c.restore()
+   R(-2,-3,5,3,ink);R(-1,-3,2,2,white)
+   if(icon){
+     line('M-20 -13 Q-3 -28 18 -15',ink,6)
+     line('M-20 -13 Q-3 -28 18 -15',gold,3)
+     path('M10 -12 L23 -11 17 -24 16 -17Z',gold,ink,2)
+   }
  })
+}
+function fishArt(b){
+ at(b.x,b.y,b.a,()=>{
+   if(cos(b.a)<0)c.scale(1,-1)
+   path('M-9 -2 L-16 -7 -15 0 -16 7 -8 3 Q4 10 14 0 Q7 -8 0 -5 L-5 -9 -4 -4Z','#43c0ae',ink,2)
+   path('M-8 1 L9 0 3 4 -5 3Z',white,null)
+   R(5,-3,3,3,ink);R(6,-3,1,1,white);R(-2,2,4,3,'#ff5534')
+ })
+}
+function gymTurn(p,feet,v){
+ let a=sin(v*TAU),r=82
+ waistArt(p.x,feet-2,a*.95,1.42)
+ c.save();c.translate(p.x,p.y);c.scale(1,.64)
+ for(let j=0;j<3;j++){
+   let start=j*TAU/3+(v<.5?v:1-v)*6
+   for(let [w,f] of [[8,ink],[4,j===1?gold:mint]]){
+     c.beginPath();c.arc(0,0,r,start,start+1.23);c.strokeStyle=f;c.lineWidth=w;c.stroke()
+   }
+ }
+ c.restore()
 }
 function pitArt(x,y,a,k){
  at(x,y,a,()=>{

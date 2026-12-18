@@ -90,3 +90,14 @@ button,#modal,#info{font-family:inherit}
 .recipes i,.recipes .done summary{color:#7bffcd}
 .recipes i:before{content:'✓ '}
 #modal.level button{height:auto;flex-shrink:0}#modal.level .fusion small{font-size:13px}
+
+#modal .message{flex:none;max-width:94vw}
+.guide summary{cursor:pointer;color:#ecff45;font-weight:bold;text-decoration:underline;text-underline-offset:3px}
+#modal .recipes{width:min(440px,92vw);max-height:42dvh;overflow-y:auto;overscroll-behavior:contain;font:14px/1.35 Arial}
+.recipes div span{display:block;color:#ffdc86;font-weight:700;margin:3px 0}
+.recipes i{font-style:normal}
+#modal .recipes small{font-size:13px}
+#modal.level button span{min-width:0}
+#modal.level button em{border-top:1px dashed #aa7a92;padding-top:5px;margin-top:6px;line-height:1.25;color:#ffcf80}
+#modal.level button em.ready{color:#edff38}
+#modal.level button em.active{color:#7bffcd}

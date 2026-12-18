@@ -8,7 +8,7 @@ const happenings=[
 const ingredients={construction:'flame',static:'arc',confetti:'fan',print:'ice',encore:'fan',bulbs:'arc',chorus:'fan',viral:'crit',grid:'arc',exam:'finish'}
 const pairs={
  mine:['mine','orb'],guard:['guard','spikes'],
- remix:['vinyl','fan'],feedback:['vinyl','wave'],inferno:['pit','flame'],vacuum:['pit','magnet'],
+ squat:['waist','fan'],carousel:['waist','wave'],inferno:['pit','flame'],vacuum:['pit','magnet'],
  expose:['flashbulb','crit'],short:['flashbulb','arc'],permafrost:['ice','mine'],coil:['orb','arc']
 }
 const upgradeKeys=['dmg','rate','magnet','speed','hp','orb','wave',...ups.slice(7).map(u=>u[3])]
@@ -16,8 +16,8 @@ function hasPart(k){return k==='wave'?aoe>0:k==='orb'?orb>0:!!perks[k]}
 function requirements(k){return pairs[k]||[ingredients[k]||k]}
 function nextPart(k){return requirements(k).filter(x=>!hasPart(x))}
 const newCombos=[
- ['remix','Винил + Залп','Диджей на свадьбе','Вместе с пластинкой вылетают ещё две под углом ±30°. Каждая наносит 12 урона за проход.'],
- ['feedback','Винил + Ударная волна','На бис','При развороте главная пластинка даёт волну радиусом 90 и наносит 24 урона.'],
+ ['squat','Диск здоровья + Залп','Присед с рыбой','На первом повороте раз в 3 с из-под ног разлетаются 6 рыб. Каждая бьёт одну цель на 12 урона. Обычный залп остаётся.'],
+ ['carousel','Диск здоровья + Ударная волна','Единственная доступная карусель','На обратном повороте раз в 3 с проходит ещё одна волна. Она наносит 24 урона в радиусе 120 и отбрасывает обычных врагов на 42.'],
  ['inferno','Воронка + Огонь','Адский слэм','На месте воронки остаётся огонь на 2,6 с. По 12 урона каждые 0,34 с.'],
  ['vacuum','Воронка + Магнит','Всё моё','Когда воронка схлопывается, все крышки и аптечки в радиусе 210 летят к тебе.'],
  ['expose','Вспышка + Критический удар','Поймали в кадре','В течение 2 с первое попадание по каждой засвеченной цели гарантированно наносит двойной урон.'],
@@ -26,25 +26,26 @@ const newCombos=[
  ['coil','Орбита + Молния','Кольцевая линия','Удар черепом передаёт 26 урона соседу в радиусе 120. Раз в 0,4 с.']
 ]
 let pits=[]
-function spinDisc(p,a,side=false){
- shoot(p,a,16,(side?12:22)*p.dmg,999,290)
- Object.assign(shots.at(-1),{side,life:1.75})
-}
-function turnDisc(b,p){
- if(!b.back&&b.life<=1.15){
-   b.back=true;b.seen.clear()
-   if(!b.side&&evos.has('feedback'))ring(b,90,24*p.dmg,mint,null,true)
+function waistTurn(p,returning){
+ for(let e of enemies)if(active(e)&&dist(p,e)<=82)hit(e,22*p.dmg)
+ if(!returning){
+   if(evos.has('squat')){
+     const target=nearestLive(p),a=target?angle(p,target):0
+     for(let j=0;j<6;j++)shoot(p,a+TAU*j/6,16,12*p.dmg,1,230)
+   }
+ }else if(evos.has('carousel')){
+   ring(p,120,24*p.dmg,mint,null,true)
+   for(let e of enemies)if(active(e)&&!e.big&&dist(p,e)<120+e.r){
+     let a=angle(p,e)
+     e.x=clip(e.x+cos(a)*42,45,1215);e.y=clip(e.y+sin(a)*42,164,950)
+   }
  }
- if(b.back){
-   b.a=angle(b,p);b.speed=Math.max(410,p.speed+210)
-   if(dist(b,p)<10)b.life=0
- }
 }
-function clubSkills(p,dt,due){
- if(due('vinyl',3)){
-   let e=nearestLive(p),a=e?angle(p,e):facing<0?Math.PI:0
-   spinDisc(p,a)
-   if(evos.has('remix'))for(let sign of [-1,1])spinDisc(p,a+sign*Math.PI/6,true)
+function periodicSkills(p,dt,due){
+ if(due('waist',3)){
+   timers.twist=t
+   waistTurn(p,false)
+   later(.42,()=>waistTurn(p,true))
  }
  if(due('pit',8)){
    let e=nearestLive(p,260)
@@ -75,14 +76,14 @@ function clubSkills(p,dt,due){
 const combos=[
  ...newCombos.map(r=>[null,...r]),
  [1,'construction','Дом + огонь','Сдали с огоньком','Дом оставляет огонь радиусом 42 на 2,6 с. По 12 урона каждые 0,34 с.'],
- [2,'static','Ладонь + молния','Статика','Оглушает обычных врагов на 0,55 с'],
+ [2,'static','Ладонь + молния','Статика','Каждое попадание ладонью оглушает обычного врага на 0,55 с.'],
  [3,'confetti','Шар + залп','Конфетти','Шар выпускает 6 осколков по 32% базового урона шара.'],
- [5,'print','Постер + заморозка','Холодная печать','Постер примораживает врагов на 0,8 с'],
+ [5,'print','Постер + заморозка','Холодная печать','При попадании постер замораживает обычного врага на 0,8 с.'],
  [6,'encore','Катана + залп','Вторая серия','Второй удар наносит 11 урона в радиусе 132.'],
  [7,'bulbs','Гирлянда + молния','Короткое замыкание','До 3 разрядов по 28 урона от героя. Дальность скачка 160.'],
- [8,'chorus','Слова + залп','Бэк-вокал','Эхо слова наносит ещё 60% урона'],
+ [8,'chorus','Слова + залп','Бэк-вокал','При попадании вылетает копия слова. Она пробивает до двух целей и наносит каждой 60% урона исходного слова.'],
  [9,'viral','Твит + критический удар','Залетело','Шанс 20% взорвать обычный твит. Ещё 16 урона в радиусе 46.'],
- [10,'grid','Флаг + молния','Сделано в Китае','Враг в радиусе 90 получает 50% базового урона флага.'],
+ [10,'grid','Флаг + молния','Сделано в Китае','При попадании флага разряд бьёт ближайшего соседа в радиусе 90 на 50% урона флага.'],
  [11,'exam','Учебник + добивание','На пересдачу','Учебник добивает обычных врагов ниже 33% HP'],
  [0,'flame','Пиво + огонь','Коктейль Молотова','Лужа на 2,6 с наносит 12 урона каждые 0,34 с в радиусе 64.'],
  [null,'mine','Мина + Орбита','Самонаводящиеся мины','Взведённая мина преследует ближайшую цель в радиусе 330 со скоростью 108 в секунду.'],
@@ -100,9 +101,35 @@ function recipes(){return combos.filter(r=>r[0]===null||r[0]===id)}
 function recipeDone(k,picked=''){
  return requirements(k).every(x=>x===picked||hasPart(x))
 }
+const combatTips={
+ squat:'Первый поворот — 6 рыб по 12 урона',
+ carousel:'Второй поворот — волна на 24 с толчком',
+ inferno:'Воронка оставляет огонь на 2,6 с',
+ vacuum:'Воронка притягивает крышки и аптечки',
+ expose:'После вспышки первый удар ×2 за 2 с',
+ short:'Вспышка бьёт до 5 целей по 32 урона',
+ permafrost:'Мина замораживает на 1,8 с',
+ coil:'Череп бьёт соседа током на 26 урона',
+ construction:'Дом поджигает землю на 2,6 с',
+ static:'Ладонь оглушает на 0,55 с',
+ confetti:'Из шара летят 6 осколков по 32%',
+ print:'Постер замораживает на 0,8 с',
+ encore:'Катана бьёт ещё раз на 11 урона',
+ bulbs:'Гирлянда даёт до 3 разрядов по 28',
+ chorus:'У слов появилось эхо с 60% урона',
+ viral:'Шанс взрыва твита — 20%',
+ grid:'Сосед получает половину урона флага',
+ exam:'Учебник добивает при HP ниже 33%',
+ flame:'Пиво оставляет огонь на 2,6 с',
+ mine:'Мины сами преследуют врагов',
+ arc:'Макс даёт до 3 разрядов по 28',
+ ice:'Арбуз замораживает толпу на 1,4 с',
+ guard:'При блоке щит бьёт волной на 32',
+ magnet:'Карта притягивает добычу и лечит'
+}
 function evolve(){
  for(let [,key,,name,desc] of recipes())if(!evos.has(key)&&recipeDone(key)){
-   evos.add(key);notices.push({name,desc,until:Math.max(t,notices.at(-1)?.until||0)+3.4});burst(player,16,gold);jingle([440,660,880,1320])
+   evos.add(key);notices.push({name,desc:combatTips[key]||desc,until:Math.max(t,notices.at(-1)?.until||0)+3.4});burst(player,16,gold);jingle([440,660,880,1320])
  }
 }
 function beginEvent(){
@@ -177,7 +204,7 @@ function eventHUD(){
  let w=Math.min(W-12,full?278:184),x=(W-w)/2,h=full?34:19
  R(x,y,w,h,ink);R(x+2,y+2,3,h-4,n?mint:gold);R(x+w-5,y+2,3,h-4,n?mint:gold)
  type(title,W/2,y+14,Math.min(12,(w-14)/(title.length*.69)),n?mint:gold)
- if(full)type(n&&sub.length>47?"Подробности в паузе · Синергии":sub,W/2,y+28,10,white)
+ if(full)type(sub,W/2,y+28,10,white)
 }
 // Synthesized 16-bar score. The combat clock pauses at dialogs.
 let music=true,theme,themePlaying=false,noiseBuffer,lastSfx=-1
@@ -248,12 +275,23 @@ function pixelTitle(txt){
 }
 function recipeList(){
  const list=recipes().sort((a,b)=>nextPart(a[1]).length-nextPart(b[1]).length)
- return '<div class="recipes"><b>СИНЕРГИИ · '+evos.size+' / '+list.length+'</b><small>Урон указан до бонусов героя. Радиус — в единицах карты.</small>'+list.map(([,k,req,name,desc])=>{
-   const missing=nextPart(k),parts=req.split(' + ')
+ return '<div class="recipes"><b>СИНЕРГИИ · '+evos.size+' / '+list.length+'</b><small>Достаточно взять каждый навык один раз, в любом порядке. Оружие героя уже есть. Урон указан до бонусов героя.</small>'+list.map(([who,k,req,name,desc])=>{
    const keys=pairs[k]||[null,ingredients[k]||k]
-   let names=parts.map((n,i)=>!keys[i]||hasPart(keys[i])?'<i>'+n+'</i>':n)
-   return '<details class="'+(missing.length?'':'done')+'"><summary>'+(missing.length?'':'✓ ')+name+'<span>'+names.join(' + ')+'</span></summary><small>'+desc+'</small></details>'
+   const missing=nextPart(k)
+   const parts=req.split(' + ').map((n,i)=>!keys[i]||hasPart(keys[i])?'<i>'+n+'</i>':n)
+   return '<div class="'+(missing.length?'':'done')+'"><strong>'+name+'</strong> · '+(missing.length?'Нужно ещё '+missing.length:'Работает')+'<span>'+parts.join(' + ')+'</span><small>'+desc+'</small></div>'
  }).join('')+'</div>'
+}
+function guide(){
+ return '<details class="guide"><summary>Все синергии · '+evos.size+' из '+recipes().length+'</summary>'+recipeList()+'</details>'
+}
+function preview(k){
+ return recipes().filter(([,v])=>requirements(v).includes(k)).sort((a,b)=>nextPart(a[1]).length-nextPart(b[1]).length).map(([,v,req,name,desc])=>{
+   if(evos.has(v))return '<em class="active">✓ Уже работает · '+name+'</em>'
+   const ready=recipeDone(v,k)
+   const other=req.split(' + ')[pairs[v]?1-pairs[v].indexOf(k):0]
+   return '<em class="'+(ready?'ready':'pending')+'">'+(ready?'Сразу включится':'Нужен ещё навык «'+other+'»')+' · '+name+'</em><small>'+(ready?req+' → ':'')+desc+'</small>'
+ }).join('')
 }
 function perkCard(u){
  let [n,d,f,key]=u,index=ups.indexOf(u),k=key||['dmg','rate','magnet','speed','hp','orb','wave'][index]
@@ -261,7 +299,7 @@ function perkCard(u){
  const canvas=art(64,64,()=>{
    c.imageSmoothingEnabled=false
    if(index===-1)put(portraits[id],32,32,1)
-   else if(index===18)recordArt(32,32,0,1.85)
+   else if(index===18)waistArt(32,36,-.18,1.2,true)
    else if(index===19)pitArt(32,32,0,.49)
    else if(index===20){put(soundCel(8,true),32,32,.38);punkIcon(8,32,32,32)}
    else if(index===17)put(coalBed(3),32,32,.8)
@@ -270,9 +308,8 @@ function perkCard(u){
    else punkIcon(icon,32,32,58)
  })
  const unlocked=recipes().filter(([,v])=>!evos.has(v)&&recipeDone(v,k))
- let tag=index===-1?'Талант · '+roster[id][0]:['Урон','Скорострельность','Магнит','Скорость','Здоровье','Орбита','Ударная волна','Критический удар','Щит','Мина','Заморозка','Молния','Залп','Лечение','Перезарядка','Шипы','Добивание','Огонь','Винил','Воронка','Вспышка'][index]
- const hints=recipes().filter(([,v])=>!evos.has(v)&&requirements(v).includes(k)&&!hasPart(k)&&nextPart(v).length===2)
- const note=unlocked.length?unlocked.map(([,key,req,name,desc])=>'<em>★ '+name+' · '+req+'</em><small>'+desc+'</small>').join(''):hints.length?'<em>Сочетается · '+hints.map(([,v,req])=>req.split(' + ')[1-pairs[v].indexOf(k)]).join(' / ')+'</em>':''
+ let tag=index===-1?'Талант · '+roster[id][0]:['Урон','Скорострельность','Магнит','Скорость','Здоровье','Орбита','Ударная волна','Критический удар','Щит','Мина','Заморозка','Молния','Залп','Лечение','Перезарядка','Шипы','Добивание','Огонь','Диск здоровья','Воронка','Вспышка'][index]
+ const note=preview(k)
  return ['<span><strong>'+n.replace(/^★ /,'')+'</strong><b>'+tag+'</b><small>'+d+'</small>'+note+'</span>', ()=>{f();upAt=t;evolve();beep(552);ui('play')},canvas,unlocked.length?'fusion':index===-1?'talent':'perk']
 }
 function audioLabels(){
