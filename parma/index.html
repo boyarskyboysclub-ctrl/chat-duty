@@ -480,25 +480,35 @@ if(!host)desc.innerHTML='Тяни мяч вниз до совмещения<br>�
 if(phone)go.textContent='Подключение…'
 go.onclick=()=>{
  if(solo)return begin()
- wait=now();go.disabled=true;go.textContent='Кто первый?';send({type:'join'})
+ attempt=now();wait=attempt;go.disabled=true;go.textContent='Кто первый?';send({type:'join'})
 }
 tick()
-const brokers=['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt']
+const brokers=['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt','wss://mqtt.eclipseprojects.io:443/mqtt']
 let broker=0,base='',topic='',peer='',heartbeat=0
 function makeQR(){
  if(!ready||!window.qrcode)return
- let q=qrcode(0,'M'),url=location.origin+location.pathname+'?v=5#'+broker+base+room+secret
+ let q=qrcode(0,'M'),url=location.origin+location.pathname+'?v=6#'+broker+base+room+secret
  q.addData(url);q.make();qr.innerHTML=q.createSvgTag({cellSize:6,margin:24,scalable:true})
 }
 const relays=new Set(),recent=new Set()
-let mid=0
+let mid=0,confirmed=false,lastCheck=-100,rejected=false,attempt=0
+function checkLink(){
+ if(!phone||!ready||active||wait||confirmed||rejected||now()-lastCheck<.32)return
+ lastCheck=now()
+ send({type:'check',stamp:lastCheck})
+}
+function decline(){
+ rejected=true;wait=0;go.hidden=true
+ desc.textContent='Раунд занят. Дождись нового QR-кода на кубе.'
+ for(const cl of relays)cl.end?.(true)
+}
 function send(data){
  if(!ready)return
  const payload=JSON.stringify({...data,room,me,mid:++mid})
  for(const cl of relays){
  if(!cl.connected)continue
  if(data.type==='frame'&&cl.stream?.socket?.bufferedAmount>4096)continue
- cl.publish(topic+(host?'out':'in'),payload,{qos:0,retain:false})
+ cl.publish(topic+(host?'out/'+data.to:'in'),payload,{qos:0,retain:false})
  }
 }
 function receive(buf,fast=false,route=0){
@@ -509,6 +519,11 @@ function receive(buf,fast=false,route=0){
  const key=m.me+'/'+m.mid
  if(recent.has(key))return
  recent.add(key);if(recent.size>512)recent.delete(recent.values().next().value)
+ }
+ if(host&&m.type==='check'){
+ if(!/^[a-f0-9]{24}$/.test(m.me)||!Number.isFinite(m.stamp))return
+ send({type:m.room===room&&!finish&&(!owner||owner===m.me)?'available':'busy',to:m.me,stamp:m.stamp})
+ return
  }
  if(m.type==='rtc'){signalQueue=signalQueue.then(()=>accept(m)).catch(()=>{});return}
  if(host){
@@ -523,7 +538,11 @@ function receive(buf,fast=false,route=0){
  if(!active||m.me!==owner||m.room!==room||!['frame','over'].includes(m.type))return
  ingest(m,fast,route)
  }else if(m.to===me){
- if(m.type==='busy'&&wait){wait=0;go.hidden=true;desc.textContent='Раунд занят. Дождись нового QR-кода на кубе.'}
+ if(m.type==='busy'&&!active){decline();return}
+ if(m.type==='available'&&m.room===room&&!active&&!rejected&&!wait){
+ confirmed=true;go.disabled=false;go.textContent='Играть';warn.hidden=true
+ desc.innerHTML='Куб на связи. Тяни мяч вниз<br>и отпускай для броска.'
+ }
  if(m.type==='ok'&&wait&&m.room===room){peer=m.me;begin();frameOut(true)}
  if(m.type==='alive'&&active&&m.me===peer&&m.room===room){
  seen=now();warn.hidden=true
@@ -543,17 +562,20 @@ setInterval(()=>{
  const beat={type:'alive',to:owner,stamp:heartbeat,race:median(pings)>75}
  if(!direct(beat)||heartbeat-fastAt>.8)send(beat)
  }
+ if(phone&&!active&&!confirmed&&!wait&&!rejected&&now()-lastCheck>2.5)checkLink()
+ if(wait&&now()-attempt>1.3&&ready){attempt=now();send({type:'join'})}
  if(wait&&now()-wait>6){wait=0;go.disabled=!ready;go.textContent='Играть';desc.textContent='Куб не ответил. Проверь QR-код и повтори.'}
 },65)
 function connect(){
  brokers.forEach((url,index)=>{
  const cl=mqtt.connect(url,{clientId:'pb'+rand().slice(0,18),reconnectPeriod:1800,connectTimeout:5000,queueQoSZero:false,keepalive:20})
  cl.on('error',()=>{})
- cl.on('connect',()=>cl.subscribe(topic+(host?'in':'out'),(err,grants)=>{
+ cl.on('connect',()=>cl.subscribe(topic+(host?'in':'out/'+me),(err,grants)=>{
  if(err||!grants?.length||grants[0].qos===128)return
+ if(rejected){cl.end?.(true);return}
  relays.add(cl);ready=true;warn.hidden=true
  if(host)makeQR()
- else if(!wait&&!active){go.disabled=false;go.textContent='Играть'}
+ else if(!wait&&!active&&!rejected){if(!confirmed){go.textContent='Проверяем связь…';checkLink()}else go.disabled=false}
  else if(wait)send({type:'join'})
  }))
  cl.on('message',(t,b)=>receive(b,false,index+1))
@@ -561,10 +583,11 @@ function connect(){
  relays.delete(cl);ready=relays.size>0
  if(ready)return
  warn.hidden=now()-fastAt<.8
- if(phone)go.disabled=true;else qr.textContent='Подключаем куб…'
+ if(rejected){warn.hidden=true;return}
+ if(phone){go.disabled=true;confirmed=false}else qr.textContent='Подключаем куб…'
  })
  })
- setTimeout(()=>{if(!ready&&!active){warn.hidden=false;warn.textContent='Нет связи. Проверь сеть или открой тренировку.'}},8500)
+ setTimeout(()=>{if(!active&&!rejected&&(!ready||(phone&&!confirmed))){warn.hidden=false;warn.textContent='Нет связи с кубом. Проверь интернет и QR-код.'}},8500)
 }
 function load(lib,cb){
  let urls=['https://cdn.jsdelivr.net/npm/','https://unpkg.com/']
@@ -575,7 +598,7 @@ function load(lib,cb){
 if(!solo){
  if(host){base=rand();room=rand();load('qrcode-generator@1.4.4/qrcode.js',makeQR)}
  else{let h=location.hash.slice(1);broker=Number(h[0]);base=h.slice(1,25);room=h.slice(25,49);secret=h.slice(49)}
- topic='parma59/v5/'+base+'/'
+ topic='parma59/v6/'+base+'/'
  if(/^[a-f0-9]{48}$/.test(base+room)&&brokers[broker])load('mqtt@5.10.3/dist/mqtt.min.js',connect)
  else desc.textContent='Сканируй новый QR-код'
 }
