@@ -61,10 +61,17 @@ body.presenter #qr{font-size:5.5vw}
 }
 #pauseBox{position:fixed;inset:0;z-index:90;background:#071535c9;display:grid;place-content:center;text-align:center;padding:6vw;color:white;font:900 clamp(18px,3vmin,44px) Squares,Arial}
 #pauseBox strong{font-size:10vmin;color:#ff9044}#pauseBox button{position:static;width:auto;font-size:clamp(18px,3vmin,42px);padding:2vh 4vw}#pauseBox #drop{background:transparent;font-size:16px;text-decoration:underline}
+#more{position:fixed;z-index:101;top:max(10px,env(safe-area-inset-top));right:12px;left:auto;margin:0;width:44px;height:40px;padding:0;background:#0a1a39db;font:700 17px Arial}
+#diagnostic{position:fixed;inset:0;z-index:102;background:#0d2046;display:flex;flex-direction:column;gap:12px;padding:max(16px,env(safe-area-inset-top)) 5vw max(16px,env(safe-area-inset-bottom));color:white}
+#diagnostic div{display:flex;align-items:center;justify-content:space-between}
+#diagnostic button{position:static;font-size:16px;margin:0;width:auto;padding:12px}
+#diagnostic #hideReport{background:#374c73}
+#report{font:14px/1.45 monospace;flex:1;min-height:0;border:0;border-radius:12px;padding:12px;resize:none;touch-action:pan-y;user-select:text;-webkit-user-select:text;background:#f2f5fc;color:#102144}
+#copyNote{font:14px/1.3 Arial}
 </style>
 <canvas id="game"></canvas>
 <section id="menu"><div id="streak"></div><div id="hero" aria-hidden="true"></div><div id="copy"><small><img class="crest" src="art/crest.png" alt="Бетсити Парма">БЕТСИТИ ПАРМА<br>ПЕРМЬ</small><h1 id="headline">БРОСОК<br><em>НА КУБЕ</em></h1><p id="desc">Телефон — твой геймпад.<br>На броски — 30 секунд.</p><button id="go" hidden>Играть</button></div><div id="card"><div id="qr">Подключаем куб…</div><p>Одно подключение</p></div></section>
-<section id="pauseBox" hidden><strong>ПАУЗА</strong><p id="pauseText" role="status"></p><button id="again" hidden>Продолжить игру</button><button id="drop" hidden>Сбросить игрока</button></section><div id="tools"><a id="renew">Обновить код</a><a id="wide">На весь экран</a></div><section id="pad" hidden><header><img class="crest" src="art/crest.png" alt="">ПАРМА</header><div id="well"><div id="knob"></div></div><footer><span id="hint">ТЯНИ ВНИЗ</span>СМОТРИ НА КУБ</footer></section><div id="alert" hidden>Восстанавливаем связь…</div>
+<button id="more" aria-label="Диагностика связи" hidden>•••</button><section id="diagnostic" hidden><div>СВЯЗЬ <button id="hideReport">Закрыть</button></div><textarea id="report" aria-label="Отчёт о связи" readonly></textarea><span id="copyNote" role="status"></span><button id="copyReport">Скопировать отчёт</button></section><section id="pauseBox" hidden><strong>ПАУЗА</strong><p id="pauseText" role="status"></p><button id="again" hidden>Продолжить игру</button><button id="drop" hidden>Сбросить игрока</button></section><div id="tools"><a id="renew">Обновить код</a><a id="wide">На весь экран</a></div><section id="pad" hidden><header><img class="crest" src="art/crest.png" alt="">ПАРМА</header><div id="well"><div id="knob"></div></div><footer><span id="hint">ТЯНИ ВНИЗ</span>СМОТРИ НА КУБ</footer></section><div id="alert" hidden>Восстанавливаем связь…</div>
 <script>
 const $=i=>document.getElementById(i),canvas=$('game'),c=canvas.getContext('2d',{alpha:false,desynchronized:true}),menu=$('menu'),go=$('go'),desc=$('desc'),qr=$('qr'),warn=$('alert')
 window.addEventListener?.('hashchange',()=>location.reload())
@@ -448,6 +455,9 @@ async function signal(p,payload){
 }
 function makePeer(){
  const p=pc=new RTCPeerConnection({iceServers:[{urls:['stun:stun.l.google.com:19302','stun:stun.cloudflare.com:3478']}]})
+ p.onconnectionstatechange=()=>logEvent('RTC '+p.connectionState)
+ p.oniceconnectionstatechange=()=>logEvent('ICE '+p.iceConnectionState)
+ p.onicecandidateerror=e=>logEvent('Ошибка ICE '+Number(e.errorCode))
  p.ondatachannel=e=>wire(e.channel,p)
  p.onicecandidate=e=>{if(e.candidate)signal(p,{ice:e.candidate.toJSON()}).catch(()=>{})}
  return p
@@ -483,10 +493,10 @@ async function accept(m){
 function wire(ch,p){
  if(p!==pc)return
  dc=ch
- ch.onopen=()=>{if(p===pc&&active){if(host)feedback();else direct({type:'pong',echo:0})}}
+ ch.onopen=()=>{logEvent('P2P открыт');if(p===pc&&active){if(host)feedback();else direct({type:'pong',echo:0})}}
  ch.onmessage=e=>{if(p===pc&&active)receive(e.data,true)}
- ch.onclose=()=>{if(ch===dc){dc=null;fastAt=-Infinity}}
- ch.onerror=()=>{}
+ ch.onclose=()=>{logEvent('P2P закрыт');if(ch===dc){dc=null;fastAt=-Infinity}}
+ ch.onerror=()=>logEvent('Ошибка канала P2P')
 }
 function direct(data){
  if(dc?.readyState!=='open'||dc.bufferedAmount>4096)return false
@@ -588,7 +598,9 @@ pad.onpointercancel=pad.onlostpointercapture=e=>release(e,true)
 const grace=2.5,gap=6,saveKey='parma13:'+location.hash
 let stalled=false,awaitingAck=false
 function watchLink(t){
- if(!host||!active||paused||!s.left)return
+ if(!host||!active||!s.left)return
+ checkSilence(t)
+ if(paused)return
  // Stop the clock through short gaps without requiring a button press.
  if(!stalled&&t-seen>=grace){
  stalled=true
@@ -609,8 +621,9 @@ function pauseUI(){
  $('again').hidden=!phone||!connected||requested||resuming
  $('pauseText').textContent=!connected||requested?'Восстанавливаем связь…':host?'Ждём продолжения на телефоне':resuming?'Подтверждаем…':'Связь восстановлена'
 }
-function freeze(){
+function freeze(reason=awaitingAck?3:1){
  if(!active||paused||!host||!s.left)return
+ stats[5]++;stats[6]=reason
  if(!stalled)frozen=Math.max(0,now()-start)
  stalled=awaitingAck=false
  s.left=Math.max(0,30-frozen)
@@ -619,6 +632,7 @@ function freeze(){
 }
 function holdPad(){
  if(!active||!phone)return
+ if(!paused)logEvent(recovered?'Пауза — возврат во вкладку':'Пауза — нет ответа куба 6 с')
  drag=pending=null;clearTimeout(aimTimer);aimTimer=null
  if(!paused){paused=requested=true;retryAt=-100}
  pauseUI()
@@ -626,7 +640,7 @@ function holdPad(){
 }
 $('again').onclick=()=>{
  if(!phone||!active||!paused||requested||resuming||now()-seen>=gap)return
- resuming=true;retryAt=now();pauseUI();transmit({type:'continue'},true)
+ logEvent('Нажато «Продолжить»');resuming=true;retryAt=now();pauseUI();transmit({type:'continue'},true)
 }
 $('drop').onclick=()=>{
  if(!host||!paused||!active||!window.confirm('Завершить раунд и выдать новый QR-код?'))return
@@ -635,17 +649,17 @@ $('drop').onclick=()=>{
 function feedback(end=false){
  if(!host||!owner)return
  announced=s.p>=2
- const msg={type:end?'end':'alive',to:owner,paused,linked:probe>=pauseSince&&now()-seen<gap,epoch,remote,stamp:now(),num:++statusId,closed,locked:announced||!s.left,race:median(pings)>75}
+ const msg={type:end?'end':'alive',to:owner,d:outage?stats.map((v,i)=>i===4?v+Math.round((now()-outage)*1000):v):stats,paused,linked:probe>=pauseSince&&now()-seen<gap,epoch,remote,stamp:now(),num:++statusId,closed,locked:announced||!s.left,race:median(pings)>75}
  transmit(msg,end||paused||stalled||now()-seen>.85||!announced)
 }
 function input(m,fast,route){
  const t=now()
  if(m.epoch!==epoch||!['pong','aim','fire','cancel','pause','continue'].includes(m.type))return
  watchLink(t)
- if(m.type==='pause'){freeze();return}
+ if(m.type==='pause'){freeze(2);return}
  if(m.type==='continue'){
  if(paused){
- epoch++;paused=false;stalled=awaitingAck=true;start=t-frozen;seen=last=t;pauseUI();feedback();broadcast()
+ heardPad(t);epoch++;paused=false;stalled=awaitingAck=true;start=t-frozen;seen=last=t;pauseUI();feedback();broadcast()
  }
  return
  }
@@ -653,10 +667,10 @@ function input(m,fast,route){
  if(stalled){
  start=t-frozen;last=t;stalled=awaitingAck=false
  }
- seen=t;if(fast)fastAt=t
+ heardPad(t);seen=t;if(fast)fastAt=t
  if(m.type==='pong'){
  if(Number.isFinite(m.echo)&&m.echo>probe&&m.echo<=t){
- probe=m.echo;rtt=Math.round((t-probe)*1000);pings.push(rtt);if(pings.length>15)pings.shift()
+ probe=m.echo;rtt=Math.round((t-probe)*1000);stats[0]++;stats[1]+=rtt;stats[2]=Math.max(stats[2],rtt);stats[7]=rtt;pings.push(rtt);if(pings.length>15)pings.shift()
  }
  return
  }
@@ -677,6 +691,8 @@ function input(m,fast,route){
  }
 }
 function stopPad(){
+ if(diag.gapAt!==null){diag.total+=Math.round((now()-diag.gapAt)*1000);diag.gapAt=null}
+ logEvent('Раунд завершён')
  saveSeat(true);paused=false;pauseUI()
  active=false;drag=pending=null;pad.hidden=true;warn.hidden=true
  menu.hidden=false;go.hidden=true;rejected=true
@@ -689,7 +705,8 @@ function measurePaint(){
  if(shotAt!==null){renderMs.push(Math.round(1000*(now()-shotAt)));shotAt=null}
 }
 function begin(){
- resetLink();heard="";epoch=0;stalled=awaitingAck=paused=requested=resuming=false;pauseUI()
+ if(host){stats.fill(0);outage=0}
+ logEvent('Старт геймпада');resetLink();heard="";epoch=0;stalled=awaitingAck=paused=requested=resuming=false;pauseUI()
  menu.hidden=$('tools').hidden=true;active=true;finish=0;s=fresh();start=last=seen=now();serial=0;drag=null
  if(phone){pad.hidden=false;padState(false);transmit({type:"pong",echo:0},true)}
 }
@@ -757,10 +774,102 @@ document.addEventListener?.('keydown',e=>{
  if(e.code==='Space'||e.code==='Enter'){e.preventDefault();startCube()}
 })
 
-if(phone){desc.textContent='Подключаем геймпад…';if(!['13','14','15'].includes(new URLSearchParams(location.search).get('v'))){rejected=true;desc.textContent='Код устарел. Попроси новый у ведущего.'}}
+if(phone){desc.textContent='Подключаем геймпад…';if(!['13','14','15','16'].includes(new URLSearchParams(location.search).get('v'))){rejected=true;desc.textContent='Код устарел. Попроси новый у ведущего.'}}
 if(presenter){$('headline').innerHTML='КОД<br><em>ИГРОКА</em>';desc.textContent='Ждём подключения куба.'}
 if(invalid)desc.textContent='Для подключения отсканируй новый QR-код у ведущего.'
 const brokers=['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt','wss://mqtt.eclipseprojects.io:443/mqtt','wss://mqtt.iotbhai.io:443/','wss://test.mosquitto.org:8081/mqtt']
+// Local diagnostics. Only bounded counters and predefined event labels are recorded.
+let stats=[0,0,0,0,0,0,0,0],outage=0
+function checkSilence(t){
+ if(!host||!active||!s.left||outage||t-seen<grace)return
+ outage=seen;stats[3]++
+}
+function heardPad(t){
+ if(outage){stats[4]+=Math.round((t-outage)*1000);outage=0}
+}
+const channels=brokers.map(()=>({state:'ожидание',errors:0,rx:0,last:-1}))
+const diag={start:now(),events:[],via:'—',gaps:0,total:0,gapAt:null,model:'',last:-1}
+function logEvent(label){
+ if(!phone)return
+ const t=now(),list=diag.events
+ list.push([t,label])
+ while(list.length>240||t-list[0][0]>60)list.shift()
+}
+function channel(i,state,bad=false){
+ if(!phone||rejected)return
+ const ch=channels[i]
+ ch.state=state;if(bad)ch.errors++
+ logEvent('К'+(i+1)+' '+state)
+}
+function silence(t){
+ if(!phone||!active||diag.gapAt!==null||t-seen<grace)return
+ diag.gapAt=seen;diag.gaps++;logEvent('Нет сообщений куба ≥2,5 с')
+}
+function observe(m,fast,route){
+ const t=now()
+ silence(t)
+ if(diag.gapAt!==null){
+ const ms=Math.round(1000*(t-diag.gapAt))
+ diag.total+=ms;diag.gapAt=null;logEvent('Куб ответил после '+ms+' мс')
+ }
+ diag.last=t;diag.via=fast?'P2P':'К'+route
+ if(Array.isArray(m.d)&&m.d.length===8&&m.d.every(x=>Number.isSafeInteger(x)&&x>=0)){
+ if(m.d[5]>stats[5])logEvent('Пауза куба — '+(['','нет ответа 6 с','восстановление вкладки','нет подтверждения продолжения'][m.d[6]]||'причина неизвестна'))
+ if(m.d[3]>stats[3])logEvent('Куб не получал ответ ≥2,5 с')
+ stats=m.d
+ }
+ if(m.paused!==diag.pause){if(m.paused||diag.pause)logEvent(m.paused?'Куб на паузе':'Куб продолжил игру');diag.pause=m.paused}
+ if(!m.paused&&resuming&&m.epoch>epoch)logEvent('Продолжение подтверждено')
+ if(t-(diag.sampleAt??-100)>=5){
+ diag.sampleAt=t;logEvent('Ответ '+diag.via+' • RTT '+(stats[7]||'—')+' мс')
+ }
+}
+function networkInfo(){
+ const n=globalThis.navigator||{},c=n.connection||{}
+ return [n.onLine===false?'офлайн':'онлайн',c.type||'тип неизвестен',c.effectiveType?'оценка скорости '+c.effectiveType:''].filter(Boolean).join(', ')
+}
+function report(){
+ const t=now(),n=globalThis.navigator||{},u=n.userAgent||''
+ const os=u.match(/Android [\d.]+|(?:iPhone )?OS [\d_]+/i)?.[0]||'ОС неизвестна'
+ const browser=u.match(/(?:SamsungBrowser|YaBrowser|EdgA|Firefox|FxiOS|CriOS|OPR)\/[\d.]+/i)?.[0]||u.match(/(?:Chrome|Version)\/[\d.]+/)?.[0]||'браузер неизвестен'
+ const age=x=>x<0?'—':(t-x).toFixed(1)+' с назад'
+ const [count,sum,max,losses,ms,pauses]=stats
+ const state=rejected?'завершено':resuming?'продолжение':paused?'пауза':active?'игра':reserved?'ожидание старта':'подключение'
+ return ['ПАРМА v16 • '+new Date().toISOString()+' • '+state,
+ (diag.version&&os.startsWith('Android')?'Android '+diag.version:os)+' • '+(diag.model||'модель недоступна')+' • '+browser+(/; wv\)/.test(u)?' WebView':''),
+ networkInfo()+' • с открытия '+(t-diag.start).toFixed(1)+' с',
+ 'Последний ответ '+diag.via+' • '+age(diag.last)+' • RTC '+(pc?.connectionState||'—'),
+ 'RTT куб→телефон→куб, среднее / макс. '+(count?Math.round(sum/count)+' / '+max+' мс ('+count+' ответов)':'нет замеров'),
+ 'Перерывы ≥2,5 с, число / суммарно',
+ 'На кубе по последнему ответу '+losses+' / '+ms+' мс • пауз '+pauses,
+ 'На телефоне '+diag.gaps+' / '+(diag.total+(diag.gapAt===null?0:Math.round((t-diag.gapAt)*1000)))+' мс'+(diag.gapAt===null?'':' (обрыв продолжается)'),
+ ...channels.map((ch,i)=>'К'+(i+1)+' '+['EMQX','HiveMQ','Eclipse','IoT Bhai','Mosquitto'][i]+' • '+(rejected?'отключён, ранее '+ch.state:ch.state)+' • ошибок '+ch.errors+' • пакетов '+ch.rx+' • '+age(ch.last)),
+ 'За последние 60 с (время до отчёта)',
+ ...diag.events.filter(([at])=>t-at<=60).map(([at,label])=>'−'+(t-at).toFixed(1)+' '+label)].join('\n')
+}
+if(phone){
+ const nav=globalThis.navigator||{},box=$('diagnostic'),out=$('report'),note=$('copyNote')
+ $('more').hidden=false
+ logEvent('Открыт геймпад • '+networkInfo())
+ nav.userAgentData?.getHighEntropyValues?.(['model','platformVersion']).then(d=>{
+ if(/^[\p{L}\d ._()+-]{1,50}$/u.test(d.model||''))diag.model=d.model
+ if(/^[\d.]+$/.test(d.platformVersion))diag.version=d.platformVersion
+ }).catch(()=>{})
+ for(const k of ['online','offline'])window.addEventListener(k,()=>logEvent(networkInfo()))
+ nav.connection?.addEventListener?.('change',()=>logEvent('Смена сети • '+networkInfo()))
+ document.addEventListener('visibilitychange',()=>logEvent(document.hidden?'Вкладка скрыта':'Вкладка открыта'))
+ $('more').onclick=()=>{box.hidden=false;out.value=report();note.textContent='Отчёт остаётся на телефоне. Игра не останавливается.'}
+ $('hideReport').onclick=()=>{box.hidden=true}
+ $('copyReport').onclick=async()=>{
+ out.value=report()
+ try{await nav.clipboard.writeText(out.value);note.textContent='Скопировано. Вставь отчёт в чат.'}
+ catch{
+ out.focus();out.select();out.setSelectionRange(0,out.value.length)
+ let ok=false;try{ok=document.execCommand('copy')}catch{}
+ note.textContent=ok?'Скопировано. Вставь отчёт в чат.':'Текст выделен. Выбери «Копировать».'
+ }
+ }
+}
 let broker=0,base='',topic='',peer='',heartbeat=0
 let broadcasterKey,board='',lastBroadcast=-100,liveCode='',lastSignal=-1,highest=0
 let reserved=false,seatTime=0,lastSeat=-100,lockedIn=false,starting=false,launchAt=0
@@ -803,7 +912,7 @@ async function displayCode(buf){
 function makeQR(){
  if(!presenter||!liveCode||!window.qrcode)return
  const q=qrcode(0,'M')
- q.addData(location.origin+location.pathname+'?v=15#'+liveCode);q.make()
+ q.addData(location.origin+location.pathname+'?v=16#'+liveCode);q.make()
  qr.innerHTML=q.createSvgTag({cellSize:6,margin:24,scalable:true})
 }
 function cubeUI(){
@@ -824,7 +933,7 @@ function startCube(){
 }
 function claim(){
  if(!phone||active||rejected)return
- saveSeat();reserved=true;lastSeat=now()
+ logEvent('Место подтверждено');saveSeat();reserved=true;lastSeat=now()
  go.hidden=true;warn.hidden=true
  desc.textContent='Геймпад подключён. Жди старта на кубе.'
  send({type:'seat',to:peer})
@@ -852,6 +961,7 @@ function checkLink(force=false){
  send({type:'join'})
 }
 function decline(){
+ logEvent('Код недоступен')
  saveSeat(true)
  reserved=false;rejected=true;go.hidden=true
  warn.hidden=true;desc.textContent='Код уже использован. Попроси новый у ведущего.'
@@ -880,7 +990,7 @@ function receive(buf,fast=false,route=0){
  send({type:m.room===room&&!finish&&(!owner||owner===m.me)?'available':'busy',to:m.me,stamp:m.stamp})
  return
  }
- if(m.type==='rtc'){signalQueue=signalQueue.then(()=>accept(m)).catch(()=>{});return}
+ if(m.type==='rtc'){signalQueue=signalQueue.then(()=>accept(m)).catch(()=>logEvent('Ошибка согласования WebRTC'));return}
  if(host){
  if(m.type==='join'){
  if(!/^[a-f0-9]{24}$/.test(m.me))return
@@ -910,9 +1020,9 @@ function receive(buf,fast=false,route=0){
  if(m.type==='expired'&&!active){decline();return}
  if(m.type==='ok'&&reserved&&!active&&m.me===peer){reserved=false;begin();if(recovered)holdPad()}
  if(active&&m.me===peer&&m.room===room&&m.num>lastStatus){
- if(m.type==='end'){stopPad();return}
+ if(m.type==='end'){observe(m,fast,route);stopPad();return}
  if(m.type!=='alive')return
- lastStatus=m.num;seen=now();warn.hidden=true
+ observe(m,fast,route);lastStatus=m.num;seen=now();warn.hidden=true
  if(m.epoch>epoch){
  epoch=m.epoch
  if(!m.paused)paused=requested=resuming=false
@@ -945,6 +1055,7 @@ setInterval(()=>{
  if(paused)pauseUI()
  }
  if(phone&&active){
+ silence(now())
  if(now()-seen>=gap&&!paused)holdPad()
  if(paused){
  pauseUI()
@@ -1028,9 +1139,10 @@ function socketClient(url,opts){
  subscribe(key,cb){subs.set(++seq,cb);packet(130,[...word(seq),...field(key),0])},
  publish(key,msg){packet(48,[...field(key),...encoder.encode(msg)])},
  end(){if(ended)return;ended=true;clearInterval(timer);cl.connected=false;ws.close()}}
- function fail(){if(!ended){cl.end();handlers.close?.()}}
- const timer=setInterval(()=>{if(now()-rx>16)fail();else if(cl.connected)packet(192,[])},5000)
- ws.onerror=ws.onclose=fail
+ function fail(reason='ошибка MQTT'){if(!ended){cl.end();handlers.close?.(reason)}}
+ const timer=setInterval(()=>{if(now()-rx>16)fail('таймаут ответа');else if(cl.connected)packet(192,[])},5000)
+ ws.onerror=()=>fail('ошибка WebSocket')
+ ws.onclose=e=>fail('закрыт '+Number(e.code))
  ws.onopen=()=>packet(16,[...field('MQTT'),4,2,0,15,...field(opts.clientId)])
  ws.onmessage=e=>{
  if(ended)return
@@ -1064,8 +1176,9 @@ function connect(){
  brokers.forEach((url,index)=>{
  const slot={cl:null,tries:0,timer:null,limit:null}
  links.set(index,slot)
- function lost(cl){
+ function lost(cl,reason='нет связи'){
  if(slot.cl!==cl)return
+ channel(index,reason,reason!=='перезапуск')
  slot.cl=null;clearTimeout(slot.limit)
  relays.delete(cl)
  if(ready&&!relays.size)disconnectedAt=now()
@@ -1076,16 +1189,18 @@ function connect(){
  }
  function open(){
  if(slot.cl||rejected)return
+ channels[index].state='подключение'
  let cl
  try{cl=socketClient(url,{clientId:'pb'+rand().slice(0,18)})}
- catch{slot.timer=setTimeout(open,4000);return}
+ catch{channel(index,'запуск WebSocket не удался',true);slot.timer=setTimeout(open,4000);return}
  slot.cl=cl
- slot.limit=setTimeout(()=>lost(cl),10500)
+ slot.limit=setTimeout(()=>lost(cl,'таймаут подключения'),10500)
  const target=presenter?board:topic+(host?'in':'out/'+me)
  cl.on('error',()=>lost(cl))
- cl.on('close',()=>lost(cl))
+ cl.on('close',reason=>lost(cl,reason))
  cl.on('message',(t,b)=>{
  if(slot.cl!==cl||rejected)return
+ if(phone){channels[index].rx++;channels[index].last=now()}
  if(board&&t===board)stageMessage(b)
  else if(!presenter)receive(b,false,index+1)
  })
@@ -1093,7 +1208,8 @@ function connect(){
  if(slot.cl!==cl)return
  cl.subscribe(target,(err,grants)=>{
  if(slot.cl!==cl)return
- if(rejected||err||!grants?.length||grants[0].qos===128||!cl.connected){lost(cl);return}
+ if(rejected||err||!grants?.length||grants[0].qos===128||!cl.connected){lost(cl,'ошибка подписки');return}
+ channel(index,'подключён')
  clearTimeout(slot.limit);slot.tries=0
  relays.add(cl);ready=true;warn.hidden=true
  if(host){cl.subscribe(board,()=>{});cubeUI();broadcast()}
@@ -1104,7 +1220,7 @@ function connect(){
  })
  }
  slot.restart=()=>{
- if(slot.cl)lost(slot.cl)
+ if(slot.cl)lost(slot.cl,'перезапуск')
  clearTimeout(slot.timer);slot.tries=0;open()
  }
  open()
@@ -1146,7 +1262,7 @@ async function boot(){
  const saved=JSON.parse(sessionStorage.getItem(saveKey))
  if(saved&&/^[a-f0-9]{24}$/.test(saved.me)&&!saved.peer)me=saved.me
  else if(saved&&[saved.me,saved.peer].every(x=>/^[a-f0-9]{24}$/.test(x))){
- me=saved.me;peer=saved.peer;reserved=recovered=true;seen=now()
+ logEvent('Восстановление вкладки');me=saved.me;peer=saved.peer;reserved=recovered=true;seen=now()
  desc.textContent='Восстанавливаем подключение…'
  }
  }catch{}
