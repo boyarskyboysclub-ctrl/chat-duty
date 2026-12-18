@@ -150,7 +150,12 @@ function hud(p){
  R(skullX+2,sy-11,11,8,white);R(skullX+4,sy-4,7,4,white)
  R(skullX+3,sy-8,3,3,ink);R(skullX+9,sy-8,3,3,ink);R(skullX+7,sy-5,1,2,ink)
  R(skullX+6,sy-1,1,2,ink);R(skullX+8,sy-1,1,2,ink)
- if(boss){R(W/2-76,54,152,6,ink);type(['','Бочковой мозг','Крылатый посикун','Прораб апокалипсиса','Двуглавый голубь','Король непрочитанных'][wave],W/2,50,10);R(W/2-74,55,148*boss.hp/boss.max,4,red)}
+ if(boss){
+   const y=narrow?70:54
+   R(W/2-76,y,152,6,ink);type(bossNames[boss.i],W/2,y-4,10)
+   R(W/2-74,y+1,148*boss.hp/boss.max,4,red)
+   if(boss.cast?.due>t||inBeer())type(inBeer()?'Скользко!':bossCues[boss.i],W/2,y+18,11,gold)
+ }
 }
 
 // The crest reaches the hit radius, then breaks into receding arcs and fragments.
@@ -501,7 +506,7 @@ function creature(e,p){
      }
    })
  }
- let k=e.skin??e.i,phase=t+e.x*.002,x=e.x,y=e.y+(e.big?47:25),flip=e.faceLeft??(x>p.x)
+ let k=e.skin??e.i,phase=t+e.x*.002,x=e.x,y=e.y+(e.big?47:25),flip=e.big&&e.i===4?false:e.faceLeft??(x>p.x)
  let col=e.hit>0?4:dist(e,p)<45?3:[0,1,0,2][Math.floor(phase*8)%4]
  if(k<4&&!e.big)mob(k,x,y,[63,60,90,68][k],flip,phase,e.hit>0,dist(e,p)<45)
  else{
@@ -509,7 +514,7 @@ function creature(e,p){
    shadow(x,y,size*.33)
    c.save();c.translate(x,y);c.scale(flip?-1:1,1)
    let bob=Math.round(sin(phase*8)*3)
-   if(e.big)bossLook(e.i,col,bob,size)
+   if(e.big)bossLook(e)
    else if(k<9)sprite('mutants',k-4,col,0,k===7?-13+bob:0,size)
    else if(k===9){ // walking bin
      sprite('mutants',2,col,0,0,50);item(7,0,-12+bob,55);beastEye(6,-44+bob,9)
@@ -534,27 +539,6 @@ function beastEye(x,y,r){
 function burstTeeth(x,y){
  R(x-13,y-3,26,10,ink)
  for(let j=-10;j<=10;j+=5){R(x+j,y-2,3,4,white);R(x+j+2,y+4,3,2,white)}
-}
-function bossLook(i,col,b,h){
- // Unique silhouettes with animation independent of the body.
- if(i===0){
-   barrel(-20,-26);barrel(24,-28)
-   sprite('mon',0,col,0,0,h);sprite('mon',0,col,-27,-46+b,72)
-   beastEye(-32,-76+b,10)
- }else if(i===1){
-   for(let a of [-1,1])sprite('mutants',3,col,42*a,-39+b,78,a<0)
-   sprite('mon',1,col,0,-9+b,h);printSprite(0,0,-95+b,51,.2)
- }else if(i===2){
-   item(9,-35,-16,82);sprite('mon',2,col,0,0,h);printSprite(15,9,-95+b,52,.16)
-   punkIcon(6,43,-31+b,46)
- }else if(i===3){
-   sprite('mon',3,col,-28,-14+b,104,true);sprite('mon',3,col,12,0,h)
-   punkIcon(12,-2,-37,70);punkIcon(8,28,-62+b,32)
- }else{
-   for(let a of [-1,1]){sprite('mon',1,col,62*a,-68+b,85,a<0);punkIcon(4,a*61,-42-b,48)}
-   sprite('mon',4,col,0,0,h)
-   R(27,-130,45,24,ink);R(29,-128,41,20,'#eb163b');type('99+',49,-112,16,white)
- }
 }
 function fireArt(h){
  const n=Math.floor(t*10+h.x*.17+h.y*.09)%4
@@ -636,20 +620,6 @@ function tweet(x,y,a){
  })
 }
 // Fixed aim during the wind-up gives the player a chance to dodge sideways.
-function rushWarning(e){
- if(!e?.rush||e.form||eventId===1||e.rush.at<=t)return
- let fill=1-(e.rush.at-t)/.9
- at(e.x,e.y,e.rush.a,()=>{
-   R(0,-29,168,58,'#cb133b42')
-   for(let y of [-29,26]){
-     R(0,y,168,3,ink);R(0,y,168*fill,2,'#ffec54')
-   }
-   for(let x=28;x<=150;x+=39){
-     let a='M'+x+' -12 l13 12 -13 12'
-     line(a,ink,9);line(a,fill>.76?white:'#ff9622',5)
-   }
- })
-}
 function warning(h){
  const v=clip(1-(h.due-t)/1.12,0,1),r=h.r
  at(h.x,h.y,0,()=>{

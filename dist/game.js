@@ -53,7 +53,7 @@ function lobby(){
  if(id===9)tweet(W/2+h*.36,y-h*.51,0)
 }
 async function bootGame(){
- let names=['perm','effects','riot',...Object.keys(sizes)]
+ let names=['perm','effects','riot','bosses',...Object.keys(sizes)]
  await Promise.all(names.map(async key=>{let im=new Image();im.src=key+'.png';await im.decode();sheets[key]=im}))
  roster.forEach(([name],i)=>{
  let b=document.createElement('button');b.title=name;b.ariaLabel=name
@@ -231,7 +231,7 @@ function passives(dt){
 function heal(n){player.hp=Math.min(player.max,player.hp+n)}
 function add(i,big=false,skin=i){let a=rnd()*TAU,r=Math.min(560,Math.max(viewW,viewH)*.51),x=clip(player.x+cos(a)*r,55,1205),y=clip(player.y+sin(a)*r,178,933);if(Math.hypot(x-player.x,y-player.y)<102){x=player.x+(player.x>630?-1:1)*180}
  let hp=big?(i===4?4600:460+wave*310):[16,11,43,26][i]*(1.13+t/124);
- enemies.push({x,y,hp,max:hp,i,skin,big,r:big?26:10,speed:(big?49:[37,66,29,44][i])+t*.054,hit:0,mark:0});if(big){boss=enemies.at(-1);beep(114,.45)}}
+ enemies.push({x,y,hp,max:hp,i,skin,big,r:big?26:10,speed:(big?49:[37,66,29,44][i])+t*.054,hit:0,mark:0});if(big){hazards=[];boss=enemies.at(-1);beep(114,.45)}}
 function burst(e,n,f){for(let i=0;i<n;i++)fx.push({x:e.x,y:e.y,vx:rnd()*128-64,vy:-rnd()*100,life:.25+rnd()*.35,f:i%3?f:ink,s:1+rnd()*4})}
 function hit(e,d,canCrit=true){if(!active(e)||mode!=='play')return;if(canCrit&&e.exposed>t){d*=2;e.exposed=0}else if(canCrit&&perks.crit&&rnd()<perks.crit*.1)d*=2;e.hp-=d;if(perks.finish&&!e.big&&e.hp<e.max*.2)e.hp=0;spark(e,d);e.hit=.14;if(e.hp<=0){fx.push({x:e.x,y:e.y,vx:72*rnd()-36,vy:-109,life:.63,eye:true});burst(e,12,'#e62452');burst(e,5,[mint,pink,'#bb75ff',gold,red][e.i]);reward(e)}}
 function reward(e,converted=false){score++;loot.push({x:e.x,y:e.y,v:e.big?18:!converted&&rnd()<.009?-1:1});if(id===13&&perks.personal&&score%8===0)cd=Math.max(0,cd-1);if(id===13&&perks.signature&&score%8===0)heal(3);if(e===boss){for(let l of loot)l.pull=true;boss=null;if(e.i===4)end(true)}}
@@ -254,7 +254,7 @@ function special(){
  }else if(id===3||id===11){
    if(id===3)list=list.sort((a,b)=>dist(p,a)-dist(p,b)).slice(0,8)
    for(let e of list){
-     e.rush=null;e.form=id===3?'pretzel':'grade';e.until=t+(id===3?3:5);burst(e,9,id===3?gold:red)
+     e.cast=null;e.form=id===3?'pretzel':'grade';e.until=t+(id===3?3:5);burst(e,9,id===3?gold:red)
    }
  }else if([7,8,13].includes(id)){
    helpers.push({kind:id,x:p.x,y:p.y-18,start:t,end:t+({7:15,8:20,13:6})[id],last:-1,a:facing<0?Math.PI:0})
@@ -357,13 +357,14 @@ function hurt(e,damage){
 // Lock the impact point once. Moving out of the paint always dodges the hit.
 let hazards=[],nextStrike
 function barrage(dx,dy){
+ if(boss){nextStrike=t+3;bossTick(boss);return}
  if(eventId===1||eventId===3){hazards=[];nextStrike=Math.max(nextStrike,t+2);return}
  const p=player
  if(t>=nextStrike&&enemies.some(active)){
-   let heavy=boss&&active(boss),r=heavy?55:43
-   nextStrike=t+(heavy?4.6:11-5*Math.min(1,t/600))
+   let r=43
+   nextStrike=t+(11-5*Math.min(1,t/600))
    let a=Math.atan2(dy,dx),lead=(dx||dy)?Math.min(150,p.speed*(t<75?.52:t<180?.87:1.04)):0
-   for(let j of heavy?[0,-1,1]:t>210?[0,packIndex%2?1:-1]:[0]){
+   for(let j of t>210?[0,packIndex%2?1:-1]:[0]){
      let x=clip(p.x+cos(a)*lead-sin(a)*j*101,45,1215)
      let y=clip(p.y+sin(a)*lead+cos(a)*j*101,164,950)
      if(!hazards.some(h=>Math.hypot(x-h.x,y-h.y)<r))hazards.push({x,y,r,due:t+1.12})
@@ -373,13 +374,13 @@ function barrage(dx,dy){
  while(hazards.length&&hazards[0].due<=t){
    let h=hazards.shift()
    explosion(h,h.r,3)
-   if(dist(p,h)<h.r)hurt(null,h.r>50?26:18)
+   if(dist(p,h)<h.r)hurt(null,18)
  }
 }
 function tick(dt){
  let p=player;t+=dt;fire-=dt;spawn-=dt;cd-=dt;buff-=dt;immune-=dt;flash-=dt;boost-=dt;
  let dx=(keys.KeyD||keys.ArrowRight?1:0)-(keys.KeyA||keys.ArrowLeft?1:0),dy=(keys.KeyS||keys.ArrowDown?1:0)-(keys.KeyW||keys.ArrowUp?1:0);if(stick){dx=stick.dx;dy=stick.dy}
- if(dx)facing=Math.sign(dx);let len=Math.max(1,Math.hypot(dx,dy));p.move=!!(dx||dy);p.x=clip(p.x+p.speed*dx/len*dt,55,1205);p.y=clip(p.y+p.speed*dy/len*dt,177,936);
+ if(dx)facing=Math.sign(dx);let len=Math.max(1,Math.hypot(dx,dy))*(inBeer()?1.6:1);p.move=!!(dx||dy);p.x=clip(p.x+p.speed*dx/len*dt,55,1205);p.y=clip(p.y+p.speed*dy/len*dt,177,936);
  arcadeTick(dt);if(mode!=='play')return;barrage(dx,dy);if(mode!=='play')return;specialsTick(dt);if(mode!=='play')return;passives(dt);if(mode!=='play')return;
  if(eventId!==1&&spawn<=0&&enemies.length<145){spawn=(eventId===0?.33:.66)/(1+t/130);spawnVariant()}
  if(t>=120*(wave+1)&&!boss&&wave<5){wave++;add(wave===5?4:wave-1,true)}
@@ -391,18 +392,7 @@ function tick(dt){
    let lead=Math.min(.83,(dist(e,p)-42)/128)
    a=angle(e,{x:p.x+dx/len*p.speed*lead,y:p.y+dy/len*p.speed*lead})
  }
- if(e.big&&eventId===1)e.rush=null
- if(e.big&&s>0){
-   if(e.rush){
-     a=e.rush.a
-     if(t<e.rush.at)s=0
-     else if(t<e.rush.at+.48)s=dt*350
-     else {e.rush=null;e.rest=t+.65}
-   }else if(t<e.rest)s=0
-   else if(t>=(e.nextRush??=t+3)&&dist(e,p)<205){
-     e.rush={at:t+.9,a};e.nextRush=t+8-wave*.45;s=0
-   }
- }
+ if(e.big&&e.cast&&t<e.cast.due+.68)s=0
  if(s>0&&Math.abs(cos(a))>.025)e.faceLeft=cos(a)<0
  e.x=clip(e.x+cos(a)*s,45,1215);e.y=clip(e.y+sin(a)*s,164,950);
  let r=dist(e,p);if(r<min){min=r;target=e}
@@ -474,9 +464,9 @@ function render(){
  for(let l of loot)if(inView(l))crystal(l)
  for(let f of fx)if(f.ring)shockwave(f)
  for(let f of fx)if(f.blastFX&&inView(f))drawBlast(f)
- rushWarning(boss)
+ bossFloor()
  for(let h of hazards)warning(h)
- stage(p,inView);drawSpecial()
+ stage(p,inView);bossFront();drawSpecial()
  if(hazards.length&&hazards.some(h=>dist(h,p)<h.r)){
    let x=p.x,y=p.y-78
    R(x-41,y-12,82,18,ink);R(x-39,y-10,78,14,'#bb1233')

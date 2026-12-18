@@ -198,7 +198,7 @@ function drawGroundFX(){
 function eventHUD(){
  const n=notices[0],ev=happenings[eventId]
  if(!n&&!ev)return
- let y=boss?76:65
+ let y=boss?(W<450?96:77):65
  let title=n?'СИНЕРГИЯ · '+n.name:ev[0]+' · '+Math.ceil(eventEnd-t)+' с'
  let sub=n?n.desc:ev[1],full=n||eventEnd-t>ev[2]-3.2
  let w=Math.min(W-12,full?278:184),x=(W-w)/2,h=full?34:19
