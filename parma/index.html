@@ -83,7 +83,11 @@ function line(x,y,u,v,w,f){path([x,y,u,v],null,f,w)}
 function txt(a,x,y,h,f=white,it=true){c.fillStyle=f;c.font='900 '+h+'px Squares,Arial';c.textAlign='center';c.fillText(a,x,y)}
 let quality=1,slowTicks=0,gym=null,gear=null
 function resize(){
- let d=Math.min(devicePixelRatio,host?Math.min(1920/innerWidth,1080/innerHeight):2,2),W=innerWidth,H=innerHeight;d*=quality;canvas.width=Math.round(W*d);canvas.height=Math.round(H*d)
+ if(!host||!Number.isFinite(innerWidth)||!Number.isFinite(innerHeight)||innerWidth<2||innerHeight<2)return
+ renderSize()
+}
+function renderSize(){
+ let d=Math.min(devicePixelRatio||1,host?Math.min(1920/innerWidth,1080/innerHeight):2,2),W=innerWidth,H=innerHeight;d*=quality;canvas.width=Math.round(W*d);canvas.height=Math.round(H*d)
  scale=Math.min(W/386,H/640);ox=W/2-200*scale;oy=H/2-320*scale
  c.setTransform(d*scale,0,0,d*scale,d*ox,d*oy);c.lineJoin=c.lineCap='round'
  let a=-ox/scale,b=400-a,z=-oy/scale,g=c.createLinearGradient(0,z,0,374)
@@ -140,7 +144,7 @@ function resize(){
  }
  bg=document.createElement('canvas');bg.width=canvas.width;bg.height=canvas.height;bg.getContext('2d').drawImage(canvas,0,0)
 }
-if(host){onresize=resize;resize()}else canvas.hidden=true
+if(host)onresize=resize;else canvas.hidden=true
 function ball(x,y,r,t){
  if(gear?.naturalWidth){
  c.save();c.translate(x,y);c.rotate(t);c.drawImage(gear,969,225,539,541,-r,-r,r*2,r*2);c.restore();return
@@ -207,7 +211,7 @@ function logo(x,y,w){
  path([29,19,238,19,238,141,248,154,248,167,238,182,222,220,200,248,170,276,134,298,96,274,65,247,43,219,29,181,20,167,20,153,29,141],'#fff')
  c.clip();c.drawImage(crest,0,0);c.restore()
 }
-if(host)loadArt()
+
 function defended(){return s.n>=(s.p>=2?3:2)}
 let audioCtx,noise,heard=''
 function unlock(){
@@ -635,8 +639,10 @@ function lobby(){
 }
 let idleDraw=-1
 function tick(){
+ requestAnimationFrame(tick)
+ if(!bg){resize();if(!bg)return}
  let t=now()
- if(!active&&!finish&&bg===idleDraw){requestAnimationFrame(tick);return}
+ if(!active&&!finish&&bg===idleDraw)return
  idleDraw=active||finish?null:bg
  if(active&&!phone){
  s.left=Math.max(0,30-t+start)
@@ -675,7 +681,6 @@ function tick(){
  if(host&&t-finish>3.5)lobby()
  
  }
- requestAnimationFrame(tick)
 }
 $('wide').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen?.()
 $('card').hidden=!presenter;$('tools').hidden=!host
@@ -686,8 +691,8 @@ document.addEventListener?.('keydown',e=>{
  if(!host||active||finish||e.repeat)return
  if(e.code==='Space'||e.code==='Enter'){e.preventDefault();startCube()}
 })
-if(host)tick()
-if(phone){desc.textContent='Подключаем геймпад…';if(!location.search.includes('v=11')){rejected=true;desc.textContent='Код устарел. Попроси новый у ведущего.'}}
+
+if(phone){desc.textContent='Подключаем геймпад…';if(!['11','12'].includes(new URLSearchParams(location.search).get('v'))){rejected=true;desc.textContent='Код устарел. Попроси новый у ведущего.'}}
 if(presenter){$('headline').innerHTML='КОД<br><em>ИГРОКА</em>';desc.textContent='Ждём подключения куба.'}
 if(invalid)desc.textContent='Для подключения отсканируй новый QR-код у ведущего.'
 const brokers=['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt','wss://mqtt.eclipseprojects.io:443/mqtt']
@@ -707,11 +712,12 @@ async function configureStage(){
 function stageState(){return finish?'finish':active?'live':owner?'held':'open'}
 async function broadcast(){
  if(!host||!board||!ready)return
- const state=stageState(),stamp=Date.now(),iv=crypto.getRandomValues(new Uint8Array(12))
+ const state=stageState(),stamp=stampCounter=Math.max(Date.now(),stampCounter+1),iv=crypto.getRandomValues(new Uint8Array(12))
  lastBroadcast=now()
  const data=await crypto.subtle.encrypt({name:'AES-GCM',iv},broadcasterKey,encoder.encode(JSON.stringify({state,stamp,code:state==='open'?'0'+base+room+secret:''})))
- if(state!==stageState())return
+ if(state!==stageState()||stamp!==stampCounter||!ready)return
  const packet=btoa(String.fromCharCode(...iv,...new Uint8Array(data)))
+ localStage?.postMessage(packet)
  for(const cl of relays)if(cl.connected)cl.publish(board,packet,{qos:0,retain:false})
 }
 async function displayCode(buf){
@@ -732,7 +738,7 @@ async function displayCode(buf){
 function makeQR(){
  if(!presenter||!liveCode||!window.qrcode)return
  const q=qrcode(0,'M')
- q.addData(location.origin+location.pathname+'?v=11#'+liveCode);q.make()
+ q.addData(location.origin+location.pathname+'?v=12#'+liveCode);q.make()
  qr.innerHTML=q.createSvgTag({cellSize:6,margin:24,scalable:true})
 }
 function cubeUI(){
@@ -760,17 +766,15 @@ function claim(){
 }
 function stageClock(){
  const t=now()
- if(presenter&&lastSignal>=0&&t-lastSignal>5){
- liveCode='';qr.textContent='Ждём куб…';desc.textContent='Проверяем связь с кубом.';lastSignal=-1
- }
+ netStatus()
  if(host){
- if(ready&&t-lastBroadcast>1.3)broadcast()
- if(owner&&!active&&!finish&&t-seatTime>7)kick()
+ if(ready&&t-lastBroadcast>1.15)broadcast()
+ if(owner&&!active&&!finish){if(t-seatTime>12)kick();else if(t-seatTime>4&&lockedIn){lockedIn=false;cubeUI()}}
  if(starting&&active&&t-launchAt>.5){launchAt=t;send({type:'ok',to:owner})}
  }
  if(phone&&reserved&&!active&&!rejected){
  if(t-lastSeat>1){lastSeat=t;send({type:'seat',to:peer})}
- if(t-seen>9)decline()
+ if(t-seen>15)decline()
  }
 }
 
@@ -820,7 +824,7 @@ function receive(buf,fast=false,route=0){
  if(m.me!==owner||m.room!==room)return
  if(m.type==='seat'){
  if(active){send({type:'ok',to:owner});return}
- if(!finish){seatTime=now();lockedIn=true;cubeUI();send({type:'seated',to:owner})}
+ if(!finish){seatTime=now();if(!lockedIn){lockedIn=true;cubeUI()}send({type:'seated',to:owner})}
  return
  }
  if(!active)return
@@ -834,7 +838,7 @@ function receive(buf,fast=false,route=0){
  send({type:'join'})
  }
  if(m.type==='held'&&!active&&!reserved){peer=m.me;seen=now();claim()}
- if(m.type==='seated'&&reserved&&m.me===peer)seen=now()
+ if(m.type==='seated'&&reserved&&m.me===peer){seen=now();warn.hidden=true}
  if(m.type==='expired'&&!active){decline();return}
  if(m.type==='ok'&&reserved&&!active&&m.me===peer){reserved=false;begin()}
  if(active&&m.me===peer&&m.room===room&&m.num>lastStatus){
@@ -861,30 +865,104 @@ setInterval(()=>{
  if(wait&&now()-attempt>1.3&&ready){attempt=now();send({type:'join'})}
  if(wait&&now()-wait>6){wait=0;confirmed=false;desc.textContent='Ждём ответа куба…'}
 },65)
+let localStage=null,stampCounter=0,lastPull=-100,disconnectedAt=now(),startedAt=now(),lastHeal=0
+const links=new Map()
+function pull(){
+ if(!presenter||!board||now()-lastPull<.4)return
+ lastPull=now()
+ localStage?.postMessage('?')
+ for(const cl of relays)if(cl.connected)cl.publish(board,'?',{qos:0,retain:false})
+}
+function stageMessage(b){
+ if(host){
+ if(b.toString()==='?'&&now()-lastBroadcast>.18)broadcast()
+ }else if(presenter&&b.toString()!=='?')displayCode(b).catch(()=>{})
+}
+function netStatus(){
+ if(rejected||invalid)return
+ const t=now()
+ if(presenter){
+ const age=lastSignal<0?t-startedAt:t-lastSignal
+ if(age>2.6)pull()
+ if(age>12){
+ if(liveCode||lastSignal>=0){liveCode='';qr.textContent='Ждём куб…';lastSignal=-1}
+ desc.textContent=ready?'Нет ответа от куба. Проверь окно оператора.':'Переподключаемся к сети…'
+ if(t-lastHeal>15){lastHeal=t;repair(true)}
+ }
+ return
+ }
+ if(!ready&&t-disconnectedAt>4&&t-fastAt>2){
+ warn.textContent='Нет связи с сетью. Переподключаемся…';warn.hidden=false
+ }else if(host||active&&t-seen<3)warn.hidden=true
+}
+function repair(silent=false){
+ for(const slot of links.values()){
+ if(!slot.cl||!slot.cl.connected||silent)slot.restart()
+ }
+}
 function connect(){
  brokers.forEach((url,index)=>{
- const cl=mqtt.connect(url,{clientId:'pb'+rand().slice(0,18),reconnectPeriod:1800,connectTimeout:5000,queueQoSZero:false,keepalive:20})
- cl.on('error',()=>{})
- cl.on('connect',()=>cl.subscribe(presenter?board:topic+(host?'in':'out/'+me),(err,grants)=>{
- if(err||!grants?.length||grants[0].qos===128)return
- if(rejected){cl.end?.(true);return}
+ const slot={cl:null,tries:0,timer:null,limit:null}
+ links.set(index,slot)
+ function lost(cl){
+ if(slot.cl!==cl)return
+ slot.cl=null;clearTimeout(slot.limit)
+ relays.delete(cl)
+ if(ready&&!relays.size)disconnectedAt=now()
+ ready=relays.size>0
+ if(host)cubeUI()
+ if(!ready&&phone&&!reserved&&!active)confirmed=false
+ try{cl.end(true)}catch{}
+ if(!rejected)slot.timer=setTimeout(open,Math.min(12000,700*2**Math.min(slot.tries++,4))+Math.random()*450)
+ }
+ function open(){
+ if(slot.cl||rejected)return
+ let cl
+ try{cl=mqtt.connect(url,{clientId:'pb'+rand().slice(0,18),reconnectPeriod:0,connectTimeout:6000,queueQoSZero:false,keepalive:10,resubscribe:false})}
+ catch{slot.timer=setTimeout(open,4000);return}
+ slot.cl=cl
+ slot.limit=setTimeout(()=>lost(cl),10500)
+ const target=presenter?board:topic+(host?'in':'out/'+me)
+ cl.on('error',()=>lost(cl))
+ cl.on('close',()=>lost(cl))
+ cl.on('message',(t,b)=>{
+ if(slot.cl!==cl||rejected)return
+ if(board&&t===board)stageMessage(b)
+ else if(!presenter)receive(b,false,index+1)
+ })
+ cl.on('connect',()=>{
+ if(slot.cl!==cl)return
+ cl.subscribe(target,(err,grants)=>{
+ if(slot.cl!==cl)return
+ if(rejected||err||!grants?.length||grants[0].qos===128||!cl.connected){lost(cl);return}
+ clearTimeout(slot.limit);slot.tries=0
  relays.add(cl);ready=true;warn.hidden=true
- if(host){cubeUI();broadcast()}
- else if(presenter)return
- else if(!wait&&!active&&!rejected){if(!confirmed)checkLink()}
+ if(host){cl.subscribe(board,()=>{});cubeUI();broadcast()}
+ else if(presenter){lastPull=-100;pull()}
+ else if(reserved)send({type:'seat',to:peer})
  else if(wait)send({type:'join'})
- }))
- cl.on('message',(t,b)=>presenter?displayCode(b).catch(()=>{}):receive(b,false,index+1))
- cl.on('close',()=>{
- relays.delete(cl);ready=relays.size>0
- if(ready)return
- warn.hidden=now()-fastAt<.8
- if(rejected){warn.hidden=true;return}
- if(phone&&!reserved&&!active){confirmed=false}else if(host)cubeUI();else if(presenter){liveCode='';qr.textContent='Ждём куб…'}
+ else if(!active&&!confirmed)checkLink()
  })
  })
- setTimeout(()=>{if(!active&&!rejected&&(!ready||(phone&&!confirmed))){warn.hidden=false;warn.textContent='Нет связи с кубом. Проверь интернет или попроси новый код.'}},8500)
+ }
+ slot.restart=()=>{
+ if(slot.cl)lost(slot.cl)
+ clearTimeout(slot.timer);slot.tries=0;open()
+ }
+ open()
+ })
+ setTimeout(()=>{if(phone&&!active&&!rejected&&!confirmed){warn.hidden=false;warn.textContent='Нет связи с кубом. Проверь интернет или попроси новый код.'}},10000)
 }
+function resume(){
+ if(document.hidden||invalid||rejected)return
+ if(host){resize();broadcast()}
+ if(presenter){lastPull=-100;pull()}
+ if(phone&&reserved)send({type:'seat',to:peer})
+ if(!ready)repair()
+}
+window.addEventListener?.('online',resume)
+document.addEventListener?.('visibilitychange',resume)
+window.addEventListener?.('focus',resume)
 function load(lib,cb){
  let urls=['https://cdn.jsdelivr.net/npm/','https://unpkg.com/']
  function next(){if(!urls.length){warn.hidden=false;warn.textContent='Не удалось загрузить игру. Обнови страницу.';return}
@@ -893,7 +971,10 @@ function load(lib,cb){
 }
 async function boot(){
  if(invalid||rejected)return
- if(host||presenter)await configureStage()
+ if(host||presenter){
+ await configureStage()
+ try{localStage=new BroadcastChannel(board);localStage.onmessage=e=>stageMessage(e.data)}catch{}
+ }
  if(host){base=rand();room=rand();cubeUI()}
  if(presenter)load('qrcode-generator@1.4.4/qrcode.js',makeQR)
  if(phone){let h=location.hash.slice(1);base=h.slice(1,25);room=h.slice(25,49);secret=h.slice(49)}
@@ -901,4 +982,5 @@ async function boot(){
  load('mqtt@5.10.3/dist/mqtt.min.js',connect)
 }
 boot().catch(()=>{desc.textContent='Не удалось подключиться. Обнови страницу.'})
+if(host){requestAnimationFrame(tick);loadArt();resize()}
 </script></html>
