@@ -30,6 +30,10 @@ function hero(p){
  if(dt<.27){frame=dt<.055?5:dt<.225?4:0;dir=attackDir;if(id===2)frame=9}
  if(id===4&&p.move&&t-ultAt>.55)frame=run[Math.floor(t*22)%run.length]
  if(t-ultAt<.55){frame=id===2?9:t-ultAt<.13?5:t-ultAt<.42?9:4;dir=attackDir}
+ if(id===13){
+   const breath=helpers.find(s=>s.kind===13)
+   if(breath)dir=cos(breath.a)<0?-1:1
+ }
  if(t-hurtAt<.17)frame=6
  if(mode==='finish'||mode==='end'){let age=clock-finishAt;frame=winning?(age<.15?0:9):(age<.2?6:age<.49?7:8)}
  if(immune>0&&immune<.78&&mode==='play'&&Math.floor(t*15)%2)c.globalAlpha=.6
@@ -154,55 +158,61 @@ function shockwave(f){
  if(f.soundWave)return soundArt(f)
  const age=clip(1-f.life/f.duration,0,1),big=f.ring>160
  const reach=1-(1-Math.min(1,age*1.55))**3,r=f.ring*reach
- const shade=f.f===mint?'#1058ac':f.f===pink?'#a41164':'#e0451c'
- const count=big?24:f.ring>75?12:7,spin=age*(f.f===pink?-1:1)
- c.save();c.translate(f.x,f.y)
- const fade=Math.min(1,(1-age)*2.65)
- function band(radius,start,end,width,color,opacity){
-   if(radius<1)return
-   c.globalAlpha=fade*opacity;c.strokeStyle=color;c.lineWidth=width
-   c.beginPath();c.arc(0,0,radius,start,end);c.stroke()
- }
- const w=(big?17:9)*(1-age)+2
- band(r,0,TAU,w*1.9,shade,.32)
- band(r,0,TAU,w,f.f,.7)
- band(r+w*.25,0,TAU,2.4,white,.94)
- for(let i=0;i<count;i++){
-   let step=TAU/count,a=step*i+spin*.68+f.x*.03
-   let seed=(i*37%13)/13
-   band(r-w*.55,a,a+step*(.25+seed*.5),w*.5,white,.9)
-   band(r*(.68+age*.26),a-spin,a-spin+step*.55,3,i%2?f.f:white,.76)
-   // Tapered flame tongues trail the rotating crest.
-   if(i%2===0){
-     let length=(big?48:19)*(1-age)*(.7+seed),u=a-step*.16,v=a+step*.09
-     c.globalAlpha=fade*.88;c.fillStyle=f.f;c.beginPath()
-     c.moveTo(cos(u)*(r-3),sin(u)*(r-3))
-     c.lineTo(cos(a)*(r+length),sin(a)*(r+length))
-     c.lineTo(cos(v)*r,sin(v)*r);c.fill()
+ const count=big?28:f.ring>75?15:9,step=TAU/count
+ at(f.x,f.y,(f.f===pink?-1:1)*age*.32,()=>{
+   c.globalAlpha=Math.min(1,(1-age)*3)
+   for(let j=0;j<count;j++){
+     let a=j*step,h=(big?32:16)*(1-age),d=r-h*.32
+     const z=[]
+     for(let i=0;i<7;i++){
+       let u=a+step*i*.14,v=d+(i===2?h*(.5+.4*sin(j*9)):i%2?-h*.21:0)
+       z.push(Math.round(v*cos(u)),Math.round(v*sin(u)))
+     }
+     streak(z,7,ink);streak(z,4,f.f);streak(z.slice(2,8),2,white)
+     let x=cos(a),y=sin(a),q=r+age*(15+12*cos(j*7))
+     streak([x*q,y*q,x*(q+h),y*(q+h)],3,j%2?white:f.f)
    }
-   let d=r*(.92+seed*age*.54),x=cos(a)*d,y=sin(a)*d
-   c.globalAlpha=fade
-   c.save();c.translate(x,y);c.rotate(a)
-   let h=(big?22:9)*(1-age)*(1+seed)
-   R(-h,-2,h+4,5,shade);R(-h,-2,h+3,3,f.f);R(0,-2,4,4,white)
-   if(i%3===0){R(-2,-6,3,13,white);R(-6,-1,12,3,white)}
-   c.restore()
- }
- c.restore()
+ })
+}
+// Fixed 80 px transparent cells. The fourth row is equipment.
+function riot(i,x,y,w,h=w){
+ c.drawImage(sheets.riot,80*(i%4),80*(i>>2),80,80,Math.round(x-w/2),Math.round(y-h/2),Math.round(w),Math.round(h))
 }
 function orbiters(p){
  for(let j=0;j<orb;j++){
-   let a=t*3+TAU*j/orb
-   c.save();c.translate(p.x,p.y)
-   for(let i=7;i>0;i--){
-     let u=a-i*.082,b=8-i
-     c.globalAlpha=b*.105;R(47*cos(u)-b/2,47*sin(u)-b/2,b,b,i%2?pink:gold)
-   }
-   c.globalAlpha=1;c.translate(47*cos(a),47*sin(a));c.rotate(.32*sin(a*3))
-   punkIcon(4,0,0,33);c.restore()
+   const a=t*3+TAU*j/orb
+   at(p.x+47*cos(a),p.y+47*sin(a),a+Math.PI/2,()=>riot(13,-6,0,42))
  }
 }
-
+// Broken ink strokes, with separate dark keyline and white-hot centre.
+function streak(points,width,color){
+ c.strokeStyle=color;c.lineWidth=width;c.lineJoin='bevel'
+ c.beginPath()
+ for(let i=0;i<points.length;i+=2)c.lineTo(points[i],points[i+1])
+ c.stroke()
+}
+function perkEffect(f){
+ const dx=f.tx-f.x,dy=f.ty-f.y,len=Math.hypot(dx,dy),n=Math.max(4,Math.ceil(len/11))
+ const phase=Math.floor(t*24)+f.tx,ice='#33eaff'
+ at(f.x,f.y,Math.atan2(dy,dx),()=>{
+   c.globalAlpha=Math.min(1,f.life*10)
+   const z=[0,0]
+   for(let j=1;j<=n;j++){
+     let x=len*j/n,y=j===n?0:(j%2?1:-1)*(2+3*sin(phase+j*7.7)+2)
+     z.push(x,y)
+     if(j%3===1&&j<n){
+       const s=y>0?1:-1,twig=[x,y,x-5,y+s*8,x+2,y+s*7,x-3,y+s*17]
+       streak(twig,3,'#3340ab');streak(twig,1.8,ice)
+     }
+   }
+   streak(z,7,'#242462');streak(z,5,ice);streak(z,2.4,white)
+   for(let i=0;i<7;i++){
+     let a=TAU*i/7+phase,r=12+5*sin(phase+i*3)
+     streak([len,0,len+r*cos(a),r*sin(a)],3,ice)
+     streak([len,0,len+r*.76*cos(a),r*.76*sin(a)],1.8,white)
+   }
+ })
+}
 // Hand drawn along the local +X axis, wrist at the origin.
 function palm(){
  path('M-3 -5 L6 -6 L12 -10 L15 -9 L12 -5 L26 -5 L29 -3 L29 1 L26 4 L12 6 L-3 5Z','#dc764c',ink,2)
@@ -210,19 +220,6 @@ function palm(){
  R(12,-4,14,2,'#ffe9b6');R(15,-1,13,1,'#c06243');R(16,2,10,1,'#a74b37')
  R(-4,-6,5,12,ink);R(-3,-5,2,9,'#69547a')
 }
-function perkEffect(f){
- if(f.arc){
-   let dx=f.tx-f.x,dy=f.ty-f.y
-   c.save();c.globalAlpha=Math.min(1,f.life*8)
-   c.beginPath();c.moveTo(f.x,f.y)
-   for(let j=1;j<=8;j++){
-     let k=j===8?0:sin(j*7.9+Math.floor(t*24))*.06
-     c.lineTo(f.x+dx*j/8-dy*k,f.y+dy*j/8+dx*k)
-   }
-   c.strokeStyle='#2378db';c.lineWidth=6;c.stroke();c.strokeStyle=white;c.lineWidth=2;c.stroke();c.restore()
- }
-}
-
 // Small native-resolution icons shared by the HUD and the arena.
 const specialArt={}
 function badge(key,x,y,size,rotation=0){
@@ -296,40 +293,44 @@ function effect(n,x,y,size,angle=0){
  else at(x,y,angle,()=>c.drawImage(sheets.effects,sx,sy,96,96,-size/2,-size/2,size,size))
 }
 function guardArt(p){
- const phase=Math.floor(t*12)/12
- const size=120+Math.round(3*sin(phase*4))
- c.save();c.globalAlpha=.91
- effect(0,p.x,p.y-11,size,phase*.38)
- c.restore()
- const a=phase*2
- for(let j=0;j<2;j++){
-   let x=p.x+49*cos(a+j*Math.PI),y=p.y-11+49*sin(a+j*Math.PI)
-   R(x-4,y-1,9,2,white);R(x-1,y-4,2,9,white)
- }
+ const y=p.y+1+Math.round(2*sin(t*6))
+ at(p.x+facing*24,y,.06*facing*sin(t*6),()=>{
+   c.scale(facing,1);riot(12,0,0,57)
+   if(t%1.6<.19){R(8,-21,9,2,white);R(12,-24,2,9,white)}
+ })
 }
 function guardBreak(f){
  const v=1-f.life/.38
  c.save();c.globalAlpha=1-v*v
- for(let j=0;j<8;j++){
-   const a=j*TAU/8,dx=cos(a),dy=sin(a)
-   const r=48+v*(29+9*(j%3))
-   at(f.x+dx*r,f.y+dy*r+v*v*23,a+v*(j%2?2:-2),()=>{
-     c.drawImage(sheets.punk,134,60,24,40,-10,-14,20,28)
+ for(let j=0;j<9;j++){
+   const a=j*TAU/9,r=18+v*(36+11*(j%3))
+   at(f.x+cos(a)*r,f.y+sin(a)*r+v*v*23,a+v*(j%2?3:-3),()=>{
+     c.drawImage(sheets.riot,12+(j%3)*16,252+Math.floor(j/3)*19,16,19,-7,-8,14,16)
+     R(7,-1,8,2,gold)
    })
  }
  c.restore()
 }
 function mineArt(m){
- const age=8-m.life,k=clip(age/.22,0,1)
- const y=m.y-6-14*sin(k*Math.PI)
+ const k=clip((8-m.life)/.22,0,1),y=m.y-10-14*sin(k*Math.PI)
  shadow(m.x,m.y+6,18)
- effect(1,m.x,y,46)
- if(!m.armed){R(m.x-5,y-15,10,10,'#59253e');R(m.x-2,y-13,4,3,gold)}
- else if(sin(t*(m.life<1?32:12))>.05){
-   R(m.x-7,y-12,14,2,'#ffb246');R(m.x-1,y-17,2,11,'#ffb246');R(m.x-2,y-13,4,4,white)
+ riot(14,m.x,y,49)
+ if(!m.armed||sin(t*(m.life<1?32:12))<0){
+   R(m.x-4,y-6,8,7,'#70102c');R(m.x-3,y-5,4,2,red)
+ }else{
+   R(m.x-9,y-4,18,2,'#ffb246');R(m.x-1,y-12,2,13,'#ffb246');R(m.x-2,y-6,4,4,white)
  }
 }
-
+function freezeArt(e){
+ const left=e.frozen-t,v=Math.min(1,left*6)
+ c.save();c.globalAlpha=.95*v
+ riot(left<.23?11:15,e.x,e.y+24-18*v,58,47*v)
+ for(let i=0;i<3;i++){
+   let x=e.x+Math.round(20*sin(8+i*26)),y=e.y+12-(t*32+i*13)%36
+   R(x,y,3,3,'#57dfff');R(x,y,2,2,white)
+ }
+ c.restore()
+}
 function punkIcon(i,x,y,size,rot=0){printSprite(i,x,y,size,rot,'perksArt')}
 function printSprite(i,x,y,size,rot=0,sheet='punk'){
  const row=i>>2,col=i%4,h=sizes[sheet][row][col][1]*size/154
@@ -364,7 +365,7 @@ function stage(p,inView){
    actor(13,s.x,s.y+31,79,t-s.last<.18?4:s.walk?[1,2,3,2][Math.floor(t*11)%4]:0,s.left)
    type('ЛИНАР '+Math.ceil(s.end-t),s.x,s.y-56,11,mint)
  })
- push(p.y+32,()=>{if(perks.guard&&!(timers.guard>t))guardArt(p);hero(p);orbiters(p)})
+ push(p.y+32,()=>{hero(p);if(perks.guard&&!(timers.guard>t))guardArt(p);orbiters(p)})
  queue.sort((a,b)=>a.y-b.y)
  for(let z of queue)z.paint()
 }
@@ -525,7 +526,7 @@ function creature(e,p){
    }
    c.restore()
  }
- if(e.frozen>t){c.save();c.globalAlpha=.92*Math.min(1,(e.frozen-t)*6);effect(3,e.x,e.y+8,48);c.restore()}
+ if(e.frozen>t)freezeArt(e)
 }
 function beastEye(x,y,r){
  dot(x,y,r+2,ink);dot(x,y,r,'#ffed93');dot(x+2,y,Math.ceil(r*.68),red);dot(x+3,y,Math.ceil(r*.4),ink);R(x+1,y-3,3,3,white)
@@ -555,94 +556,41 @@ function bossLook(i,col,b,h){
    R(27,-130,45,24,ink);R(29,-128,41,20,'#eb163b');type('99+',49,-112,16,white)
  }
 }
-const pyro=[]
-function plumeFrame(j,gas){
- const key=j+(gas?12:0)
- return pyro[key]??=art(48,48,()=>{
-   const pal=gas?['#1b2439','#29533a','#569a2e','#a2d934','#e3ff79']:['#7f172c','#d82a16','#ff6819','#ffb718','#fff493']
-   for(let y=0;y<48;y++)for(let x=0;x<48;x++){
-     let a=j*TAU/12,v=y/48,u=(x-24)/24
-     let flow=sin(a+v*11)+.54*cos(a*2+v*16+u*6)
-     let noise=sin(x*.7+y*.34+a*2)+cos(y*.54-a*2+x*.21)
-     let f=gas?1-Math.hypot(u,(v-.5)*2)+.18*noise+.08*flow:
-       .86*v-Math.abs(u+.13*flow*(1-v))+.13*noise+.11*sin(x*.52-a*2+v*9)-Math.max(0,v-.77)*2.5
-     if(f>.04)R(x,y,1,1,pal[Math.min(4,Math.floor(f*(gas?4.7:7)))])
-   }
- })
-}
-// Indexed colour, one drawing per cel. Track the radius in world units.
-const emberCels=[],pulseCels=[]
-function coalBed(n){
- return emberCels[n]??=art(80,84,()=>{
-   let a=n*TAU/16
-   const tar='#261127',char='#54162e',rust='#a32825',redHot='#ec381c',amber='#ff8d16',sun='#ffdf35',hot='#fff9bd'
-   for(let j=-20;j<=20;j++){
-     let w=Math.round(36*Math.sqrt(1-(j/21)**2)+2*sin(j*1.63))
-     R(40-w,48+j,2*w,1,tar)
-     R(43-w,48+j,2*w-6,1,Math.abs(j)>18?rust:char)
-   }
-   for(let i=0;i<42;i++){
-     let u=i*2.4,x=40+Math.round(34*cos(u)*(1-i%4*.12)),y=48+Math.round(19*sin(u)*(1-i%4*.14))
-     R(x-2,y,5,2,tar);R(x-1,y,3,1,sin(a*2+i)>.1?amber:rust)
-   }
-   // Bend the tip independently from the heavier foot of each flame.
-   for(let [i,[x,y,h,w]] of [[24,41,21,8],[50,41,28,8],[35,43,33,10],[14,50,16,6],[62,50,22,7],[44,54,24,9],[28,57,18,8],[53,60,14,6],[38,64,11,6]].entries()){
-     let phase=a+i*3.84,H=Math.round(h*(.84+.16*sin(phase*2)+.09*cos(phase*3)))
-     for(let [k,col] of [tar,rust,redHot,amber,sun,hot].entries()){
-       let height=Math.round(H*[1,.94,.88,.68,.49,.28][k])
-       for(let j=0;j<height;j++){
-         let v=j/height,q=j/H
-         let center=x+Math.round(q*(sin(phase+q*7)*4+cos(q*10-phase*2)*2+3))
-         let width=Math.round(w*(1-v**1.5)*(.78+.22*sin(phase+v*6))*(1-k*.13))
-         if(k&&width===0)continue
-         R(center-width,y-j-(k?1:0),width*2+1,1,col)
-       }
-     }
-   }
-   for(let i=0;i<20;i++){
-     let u=(n/16+i*.383)%1,x=Math.round(9+(i*23%60)+4*sin(a+i)),y=Math.round(44-u*40+7*cos(i))
-     let col=u<.45?sun:amber
-     if(y<2||u>.92)continue
-     R(x-1,y-1,4,5,tar);R(x,y,2,3,col);R(x+1,y-1,1,2,redHot)
-   }
- })
-}
 function fireArt(h){
- let frame=Math.floor(t*16+h.x*.17+h.y*.09)%16
+ const n=Math.floor(t*10+h.x*.17+h.y*.09)%4
  c.save();c.globalAlpha=clip((h.until-t)*4,0,1)
- put(coalBed(frame),h.x,h.y-h.r*.16,h.r/37)
+ // Keep the burning footprint fixed while the flame lifts.
+ const w=h.r*[2.27,2.1,1.94,2.15][n]
+ riot(n,h.x,h.y-h.r*.49,w,1.87*h.r)
+ for(let i=0;i<6;i++){
+   let u=(t*1.6+i*.37+h.x)%1
+   R(h.x+h.r*(.75*sin(i*7)+u*.28),h.y-h.r*(.15+u*1.36),2,3,i%2?gold:red)
+ }
  c.restore()
 }
+const pulseCels=[]
 function soundCel(n,magenta){
  let key=n+(magenta?16:0)
  return pulseCels[key]??=art(184,184,()=>{
-   const base='#1a102a',back=magenta?'#b51355':'#362197',main=magenta?'#ff477a':'#24edc4',light='#fff9cf'
    let v=n/16,r=7+67*(1-(1-v)**3)
-   // Screen-printed dashes and two offset wavefronts.
-   for(let band=1;band>=0;band--){
-     if(band&&n<3)continue
-     let rad=r-band*(8+9*v)
-     let width=band?1:Math.round(3-v*2)
-     for(let z=0;z<4;z++){
-       for(let j=0;j<720;j++){
-         let a=j*TAU/720,sector=(j+band*14+n*2)%60
-         if(sector>54-14*v||band&&sector>33)continue
-         let amp=[0,1,3,0,-2,-1,0,5,-4,1,0,0][Math.floor(sector/5)]
-         let d=rad+amp*(1-v*.65)+1.4*sin(a*12+n*.5)
-         let x=Math.round(92+cos(a)*d),y=Math.round(92+sin(a)*d)
-         let w=width+[2,1,0,-1][z]
-         if(w>=0)R(x-w,y-w+(z===1?1:0),w*2+1,w*2+1,[base,back,main,light][z])
-       }
+   c.translate(92,92)
+   for(let j=0;j<12;j++){
+     if(v>.72&&j%3===0)continue
+     const a=j*TAU/12,front=[],back=[]
+     for(let i=0;i<=12;i++){
+       let b=a+TAU*(i/12*.97)/12
+       const spike=i===4||i===9?10+6*sin(27*j+i+n*1.4):i%2?2:-2
+       let d=r+spike*Math.min(1,r/32)*(1-.45*v)
+       front.push(Math.round(d*cos(b)),Math.round(d*sin(b)))
+       back.push(Math.round((d-5)*cos(b+.024)),Math.round((d-5)*sin(b+.024)))
      }
-   }
-   for(let i=0;i<12;i++){
-     let a=i*TAU/12+v*.21,d=r+5+3*sin(i)
-     let x=Math.round(92+cos(a)*d),y=Math.round(92+sin(a)*d)
-     if(i%3===0){
-       R(x-4,y-4,9,6,base);R(x+1,y-12,4,12,base);R(x+2,y-12,6,4,base)
-       R(x-3,y-3,6,4,gold);R(x+2,y-11,2,10,gold);R(x+3,y-11,4,2,gold)
-     }else{
-       R(x-1,y-4,3,9,base);R(x-4,y-1,9,3,base);R(x,y-3,1,7,light);R(x-3,y,7,1,light)
+     streak(back,4,ink);streak(front,4,ink)
+     streak(back,2,magenta?'#27ffdc':'#ff1872')
+     streak(front,2,magenta?'#ff1872':'#12efd9')
+     streak(front.slice(6,12),1.2,white)
+     if(j%2===0){
+       let x=cos(a),y=sin(a)
+       streak([x*r,y*r,x*(r+8)-y*3,y*(r+8)+x*3,x*(r+7)+y,y*(r+7)-x,x*(r+16),y*(r+16)],2,white)
      }
    }
  })
@@ -654,15 +602,19 @@ function soundArt(f){
  c.restore()
 }
 function poison(s,u){
- c.save();c.translate(player.x+facing*6,player.y-28);c.rotate(s.a)
- for(let j=0;j<24;j++){
-   let v=((j%8)/8+u*1.36)%1,side=Math.floor(j/8)-1
-   let x=220*v,y=v*(side*71+17*sin(u*6+j))+cos(s.a)*24*v
-   c.globalAlpha=Math.min(.87,(1-v)*2.4)
-   put(plumeFrame((Math.floor(u*12)+j*3)%12,true),x,y,.28+v*1.68)
-   if(j%3===0){R(x,y,4,4,'#e1ff51');R(x-4,y-8,2,2,white)}
- }
- c.restore()
+ const phase=Math.floor(u*10)
+ const lift=H<300?23:35
+ at(player.x+(cos(s.a)<0?-13:13),player.y-lift,s.a,()=>{
+   for(let j=0;j<10;j++){
+     const v=(j/10+u*1.22)%1,x=v*(184+sin(s.a)*lift),y=v*17*sin(j*9+u*6)+cos(s.a)*lift*v
+     c.globalAlpha=Math.min(.94,2*(1-v))
+     riot(8,x,y,22+v*87)
+   }
+   for(let i=-1;i<=1;i++){
+     let x=158+sin(s.a)*lift+10*sin(phase*.56+i),y=i*48+cos(s.a)*lift+6*sin(phase*.61+i)
+     at(x,y,-s.a,()=>{c.globalAlpha=.72;riot(8+(Math.floor(phase/2)+i+1)%3,0,0,i===0?122:97)})
+   }
+ })
 }
 function flag(x,y){
  at(x,y,-.15,()=>{
@@ -715,67 +667,24 @@ function warning(h){
    R(-3,-14,6,18,gold);R(-3,10,6,6,gold)
  })
 }
-const blastFrames=[]
-const inks16=[
- ['#831630','#ec2f17','#ff801a','#ffdf37'],
- ['#6c1444','#ed156d','#ff6495','#ffe292'],
- ['#751643','#e32143','#ff604b','#d4ff57'],
- ['#6c1038','#bd1052','#ff3941','#ffb416'],
- ['#282182','#0862e7','#26bdff','#abffff']
-]
-// Twelve pixel cels per palette, shared by simultaneous chain reactions.
-function blastCel(k,n){
- return blastFrames[12*k+n]??=art(96,96,()=>{
-   const p=inks16[k],u=n/12,reach=1-(1-Math.min(1,u*2.7))**3
-   const blob=(x,y,r,f)=>{if(r>.5)dot(Math.round(x),Math.round(y),Math.round(r),f)}
-   const ray=(a,r,len,w,f)=>{
-     for(let i=0;i<len;i++){
-       let d=r+i
-       blob(48+cos(a)*d,49+sin(a)*d,w*(1-i/len),f)
+function drawBlast(f){
+ const v=clip(1-f.life/f.duration,0,1),k=v<.13?0:v<.46?1:v<.72?2:3
+ const r=f.r,accent=[gold,pink,'#ccff25',red,'#43eaff'][f.palette]||gold
+ at(f.x,f.y,0,()=>{
+   if(Math.floor(f.x)%2)c.scale(-1,1)
+   c.globalAlpha=Math.min(1,(1-v)*3)
+   riot(4+k,0,-r*v*.58,r*(k===0?.8+6*v:k===1?1.38+v*1.5:2.1-v*.38))
+   for(let j=0;j<13;j++){
+     const a=j*TAU/13,d=r*(.22+v*(1.1+(j%4)*.21)),x=d*cos(a),y=d*sin(a)+r*v*(v-.85)
+     if(j%3===0){
+       R(x-3,y-3,7,6,ink);R(x-2,y-2,5,3,'#916779');R(x-2,y-2,3,1,white)
+     }else{
+       let size=(1-v)*r*.35
+       let z=[x-size*cos(a),y-size*sin(a),x,y]
+       streak(z,5,ink);streak(z,3,accent);R(x-1,y-1,2,2,white)
      }
    }
-   for(let i=0;i<11;i++){
-     let a=i*2.4,r=(16+6*sin(8*i))*reach
-     let x=48+cos(a)*r,y=49+sin(a)*r*.78-u*u*(16+13*cos(3*i))
-     let s=(8+4*cos(i*7))*Math.min(1,u*4)*Math.min(1,(1-u)*3)
-     if(n<2)continue
-     blob(x,y,s+1,ink);blob(x,y,s,'#4e3251')
-     blob(x-1,y-2,s*.8,'#87607c');blob(x-2,y-3,s*.54,n<7?p[2]:'#c49b95')
-     blob(x+2,y+2,s*.68,'#38243e')
-   }
-   if(n<6)for(let i=0;i<13;i++){
-     let a=i*TAU/13+.16*sin(i*3),len=(19+8*cos(i*4))*(1-u*1.6)+8
-     let r=11*reach
-     ray(a,r,len,5,ink);ray(a,r,len-1,4,p[2]);ray(a,r,len-4,2.7,white)
-   }
-   for(let z=0;z<6;z++)for(let i=0;i<10;i++){
-     let a=i*2.4,r=(i===9?0:12+4*cos(i*3))*reach
-     let x=48+cos(a)*r,y=49+sin(a)*r-u*(6+5*sin(i))
-     let s=(i===9?17:11+4*sin(9*i))*Math.min(1,.52+u*5)*clip(1.46-u*2.1+.18*cos(i),0,1)
-     if(s>1)blob(x-z*.45,y-z*.65,s*(1-z*.16),[ink,...p,white][z])
-   }
-   if(n<4){
-     ray(-.27,0,37-n*5,5-n,white);ray(Math.PI-.27,0,37-n*5,5-n,white)
-     blob(48,49,12-n*2,white)
-   }
-   for(let i=0;i<25;i++){
-     let a=i*2.4,d=(24+18*sin(5*i)**2)*(1-(1-u)**3)
-     let x=48+cos(a)*d,y=49+sin(a)*d*.84+u*u*10
-     let f=k===2&&i%2?'#8ffc39':i%3?p[3]:white
-     if(n>8&&i%3===0)continue
-     blob(x,y,2.5-u*1.5,ink);blob(x,y,1.8-u,f)
-     if(i%4===0&&n<9){R(x-3,y,7,1,white);R(x,y-3,1,7,white)}
-   }
  })
-}
-function drawBlast(f){
- const n=clip(Math.floor(12*(1-f.life/f.duration)),0,11)
- c.save()
- c.globalAlpha=Math.min(1,(12-n)/4)
- c.translate(Math.round(f.x),Math.round(f.y))
- if(Math.floor(f.x)%2)c.scale(-1,1)
- put(blastCel(f.palette,n),0,0,f.r/39)
- c.restore()
 }
 // Fixed blue base and pivoting, ribbed foot pads.
 function waistArt(x,y,turn,k,icon=false){

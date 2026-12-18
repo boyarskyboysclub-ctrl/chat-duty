@@ -53,7 +53,7 @@ function lobby(){
  if(id===9)tweet(W/2+h*.36,y-h*.51,0)
 }
 async function bootGame(){
- let names=['perm','effects',...Object.keys(sizes)]
+ let names=['perm','effects','riot',...Object.keys(sizes)]
  await Promise.all(names.map(async key=>{let im=new Image();im.src=key+'.png';await im.decode();sheets[key]=im}))
  roster.forEach(([name],i)=>{
  let b=document.createElement('button');b.title=name;b.ariaLabel=name

@@ -302,8 +302,12 @@ function perkCard(u){
    else if(index===18)waistArt(32,36,-.18,1.2,true)
    else if(index===19)pitArt(32,32,0,.49)
    else if(index===20){put(soundCel(8,true),32,32,.38);punkIcon(8,32,32,32)}
-   else if(index===17)put(coalBed(3),32,32,.8)
-   else if(index===6){put(soundCel(8,false),32,32,.37);punkIcon(5,32,32,32)}
+   else if(index===17)riot(2,32,32,62)
+   else if(index===5)riot(13,32,32,72)
+   else if(index===8)riot(12,32,32,62)
+   else if(index===9)riot(14,32,32,69)
+   else if(index===10)riot(15,32,32,60)
+   else if(index===6){put(soundCel(8,false),32,32,.37)}
    else if(typeof icon==='string')printSprite({beer:8,guard:0,mine:1}[icon],32,32,58)
    else punkIcon(icon,32,32,58)
  })
