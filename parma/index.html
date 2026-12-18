@@ -9,7 +9,7 @@ h1{font:italic 1000 min(10vw,18vh)/.87 Arial;letter-spacing:-.075em;margin:4vh 0
 <section id="menu"><div><small>ПАРМА &nbsp; / &nbsp; ПЕРМЬ</small><h1 id="headline">БРОСОК<br><em>НА КУБЕ</em></h1><p id="desc">30 секунд. Один игрок.<br>Сколько забьёшь?</p><button id="go" hidden>Играть</button></div><div id="card"><div id="qr">Подключаем куб…</div><p>Сканируй и жми «Играть»</p></div></section>
 <div id="tools"><a href="?solo" target="_blank">Тренировка</a><a id="wide">На весь экран</a></div><div id="alert" hidden>Восстанавливаем связь…</div>
 <script>
-const $=i=>document.getElementById(i),canvas=$('game'),c=canvas.getContext('2d'),menu=$('menu'),go=$('go'),desc=$('desc'),qr=$('qr'),warn=$('alert')
+const $=i=>document.getElementById(i),canvas=$('game'),c=canvas.getContext('2d',{alpha:false,desynchronized:true}),menu=$('menu'),go=$('go'),desc=$('desc'),qr=$('qr'),warn=$('alert')
 const solo=location.search.includes('solo')||location.protocol==='file:',phone=!!location.hash&&!solo,host=!solo&&!phone
 const now=()=>performance.now()/1000,rand=()=>Array.from(crypto.getRandomValues(new Uint8Array(12)),v=>v.toString(16).padStart(2,'0')).join('')
 let scale,ox,oy,bg,active=false,finish=0,drag=null,start=0,last=0,client,ready=false,owner='',room='',me=rand(),seen=0,wait=0,remote=0,serial=0,round=0
@@ -23,7 +23,7 @@ function path(a,f,st,w=3){c.beginPath();c.moveTo(a[0],a[1]);for(let i=2;i<a.leng
 function line(x,y,u,v,w,f){path([x,y,u,v],null,f,w)}
 function txt(a,x,y,h,f=white,it=true){c.fillStyle=f;c.font=(it?'italic ':'')+'900 '+h+'px Arial';c.textAlign='center';c.fillText(a,x,y)}
 function resize(){
- let d=Math.min(devicePixelRatio,host?Math.max(1,1920/innerWidth):2,2),W=innerWidth,H=innerHeight;canvas.width=W*d;canvas.height=H*d
+ let d=Math.min(devicePixelRatio,host?Math.min(1920/innerWidth,1080/innerHeight):2,2),W=innerWidth,H=innerHeight;canvas.width=W*d;canvas.height=H*d
  scale=Math.min(W/386,H/640);ox=W/2-200*scale;oy=H/2-320*scale
  c.setTransform(d*scale,0,0,d*scale,d*ox,d*oy);c.lineJoin=c.lineCap='round'
  let a=-ox/scale,b=400-a,z=-oy/scale,g=c.createLinearGradient(0,z,0,374)
@@ -124,18 +124,20 @@ function draw(){
 function resetBall(){Object.assign(s,{x:200,y:463,r:42,p:0,t:0,dx:0,dy:0});drag=null}
 canvas.onpointerdown=e=>{
  if(!active||host||s.p||!s.left||Math.hypot((e.clientX-ox)/scale-200,(e.clientY-oy)/scale-463)>70)return
- drag=e;s.p=1;canvas.setPointerCapture(e.pointerId)
+ drag=e;s.p=1;canvas.setPointerCapture(e.pointerId);frameOut(true)
 }
 canvas.onpointermove=e=>{
  if(!drag||drag.pointerId!==e.pointerId)return
  s.dx=Math.max(-90,Math.min(90,(drag.clientX-e.clientX)/scale));s.dy=Math.max(0,Math.min(146,(e.clientY-drag.clientY)/scale))
- s.x=200-s.dx*.65;s.y=463+s.dy*.7
+ s.x=200-s.dx*.65;s.y=463+s.dy*.7;frameOut()
 }
 canvas.onpointerup=e=>{
  if(!drag||drag.pointerId!==e.pointerId)return
  canvas.onpointermove(e);drag=null
  if(s.dy<24)return resetBall()
  s.p=2;s.n++;s.msg=s.flash=0;s.x=200;s.y=463;frameOut(true)
+ const shot=s.n,token=room
+ setTimeout(()=>{if(active&&phone&&room===token&&s.n===shot&&s.p===2)frameOut(true)},24)
 }
 canvas.onpointercancel=()=>{if(drag)resetBall()}
 function verdict(m){s.p=3;s.msg=m;s.flash=.75;if(m===1)s.pts+=2}
@@ -166,33 +168,35 @@ function step(dt,time){
 let secret=rand().slice(0,8)+rand(),pc=null,dc=null,fastAt=-Infinity,ack=-Infinity
 let snapshot=null,offset=Infinity,playhead=0,painted=0,lastSent=-1,phase=-1,lag=.05,probe=0
 function resetLink(){
+ pendingICE=[];prevAim=null;rtt=0;via='';samples=0;since=now();fps=0;signalQueue=Promise.resolve()
  const old=pc;pc=dc=null;old?.close()
  fastAt=ack=-Infinity;snapshot=null;offset=Infinity;playhead=painted=0;lastSent=-1;phase=-1;lag=.05;probe=0
 }
 async function signalKey(){
  return crypto.subtle.importKey('raw',Uint8Array.from(secret.match(/../g),h=>parseInt(h,16)),'AES-GCM',false,['encrypt','decrypt'])
 }
-function makePeer(){
- const p=pc=new RTCPeerConnection({iceServers:[{urls:'stun:stun.l.google.com:19302'}]})
- p.ondatachannel=e=>wire(e.channel,p)
- return p
-}
-async function describe(p,desc,to){
- await p.setLocalDescription(desc)
- if(p.iceGatheringState!=='complete')await new Promise(resolve=>{
- p.onicegatheringstatechange=()=>{if(p.iceGatheringState==='complete')resolve()}
- setTimeout(resolve,1800)
- })
+let pendingICE=[],signalQueue=Promise.resolve(),rtt=0,via='',samples=0,fps=0,since=0,prevAim=null
+async function signal(p,payload){
  if(p!==pc||!active)return
  const iv=crypto.getRandomValues(new Uint8Array(12))
- const data=await crypto.subtle.encrypt({name:'AES-GCM',iv},await signalKey(),new TextEncoder().encode(JSON.stringify(p.localDescription)))
- if(p===pc&&active)send({type:'rtc',to,iv:Array.from(iv),body:btoa(String.fromCharCode(...new Uint8Array(data)))})
+ const data=await crypto.subtle.encrypt({name:'AES-GCM',iv},await signalKey(),new TextEncoder().encode(JSON.stringify(payload)))
+ if(p===pc&&active)send({type:'rtc',to:host?owner:peer,iv:Array.from(iv),body:btoa(String.fromCharCode(...new Uint8Array(data)))})
+}
+function makePeer(){
+ const p=pc=new RTCPeerConnection({iceServers:[{urls:['stun:stun.l.google.com:19302','stun:stun.cloudflare.com:3478']}]})
+ p.ondatachannel=e=>wire(e.channel,p)
+ p.onicecandidate=e=>{if(e.candidate)signal(p,{ice:e.candidate.toJSON()}).catch(()=>{})}
+ return p
+}
+async function describe(p,desc){
+ await p.setLocalDescription(desc)
+ await signal(p,desc)
 }
 async function offer(){
  if(!window.RTCPeerConnection||!crypto.subtle)return
  const p=makePeer()
  wire(p.createDataChannel('court',{ordered:false,maxRetransmits:0}),p)
- await describe(p,await p.createOffer(),owner)
+ await describe(p,await p.createOffer())
 }
 async function accept(m){
  if(!active||!window.RTCPeerConnection||m.to!==me||m.room!==room||m.me!==(host?owner:peer))return
@@ -200,14 +204,22 @@ async function accept(m){
  const data=await crypto.subtle.decrypt({name:'AES-GCM',iv:new Uint8Array(m.iv)},await signalKey(),Uint8Array.from(atob(m.body),v=>v.charCodeAt(0)))
  if(!active||room!==id)return
  const desc=JSON.parse(new TextDecoder().decode(data))
- if(host){if(pc&&desc.type==='answer')await pc.setRemoteDescription(desc)}
- else if(!pc&&desc.type==='offer'){
- const p=makePeer();await p.setRemoteDescription(desc);await describe(p,await p.createAnswer(),peer)
+ if(desc.ice){
+ if(pc?.remoteDescription)await pc.addIceCandidate(desc.ice)
+ else if(pendingICE.length<50)pendingICE.push(desc.ice)
+ return
  }
+ const p=host?pc:pc||makePeer()
+ if(!p||p.remoteDescription||desc.type!==(host?'answer':'offer'))return
+ await p.setRemoteDescription(desc)
+ if(p!==pc)return
+ for(const ice of pendingICE.splice(0))p.addIceCandidate(ice).catch(()=>{})
+ if(!host)await describe(p,await p.createAnswer())
 }
 function wire(ch,p){
  if(p!==pc)return
  dc=ch
+ ch.onopen=()=>{if(p===pc&&active){if(host)direct({type:'alive',to:owner,stamp:now()});else frameOut(true)}}
  ch.onmessage=e=>{if(p===pc&&active)receive(e.data,true)}
  ch.onclose=()=>{if(ch===dc){dc=null;fastAt=-Infinity}}
  ch.onerror=()=>{}
@@ -218,8 +230,8 @@ function direct(data){
 }
 function frameOut(force=false){
  if(!phone||!active)return
- const t=now(),fast=t-fastAt<1.6
- if(!force&&phase===s.p&&t-lastSent<(fast?(s.p===1?.021:.085):(s.p===1?.085:.24)))return
+ const t=now(),fast=t-fastAt<.8
+ if(!force&&phase===s.p&&t-lastSent<(fast?(s.p===1?.012:.045):(s.p===1?.038:.17)))return
  phase=s.p;lastSent=t;s.id=++serial
  const packet={type:'frame',state:s,elapsed:last-start,echo:ack}
  if(!direct(packet)||!fast)send(packet)
@@ -235,23 +247,34 @@ function advance(t){
  while(delta>0){const sub=Math.min(.008,delta);step(sub,playhead-delta);delta-=sub}
  s.left=Math.max(0,30-playhead)
  if(s.p===1&&old.p===1){
- const k=1-Math.exp(-dt*38)
+ if(prevAim){
+ const span=snapshot.elapsed-prevAim.elapsed
+ if(span>.004&&span<.16){
+ const a=Math.min(1,Math.min(.045,Math.max(0,playhead-snapshot.elapsed))/span)
+ const limit=(v,min,max)=>Math.min(max,Math.max(min,v))
+ s.dx=limit(s.dx+limit((s.dx-prevAim.state.dx)*a,-5,5),-90,90)
+ s.dy=limit(s.dy+limit((s.dy-prevAim.state.dy)*a,-8,8),0,146)
+ s.x=200-s.dx*.65;s.y=463+s.dy*.7
+ }}
+ const k=1-Math.exp(-dt*105)
  for(const key of ['x','y','dx','dy'])s[key]=old[key]+(s[key]-old[key])*k
  }
 }
-function ingest(m,fast){
+function ingest(m,fast,route){
  const f=m.state,t=now()
  if(!f||!Object.keys(fresh()).every(k=>Number.isFinite(f[k])&&Math.abs(f[k])<1e7)||f.r<0||f.r>200||f.id<=remote)return
  if(f.msg===3&&![f.hit,f.hx,f.hy].every(Number.isFinite))return
  if(!Number.isFinite(m.elapsed)||m.elapsed<0||m.elapsed>36)return
- if(fast&&t-fastAt>1.6){offset=Infinity;lag=.008;probe=0}
+ if(fast&&t-fastAt>.8){offset=Infinity;lag=.008;probe=0}
  if(fast)fastAt=t
- if(m.echo>0&&m.echo<=t&&m.echo!==probe){
- probe=m.echo;lag=Math.min(.22,(t-m.echo)*.5)
+ if(Number.isFinite(m.echo)&&m.echo>0&&m.echo<=t&&m.echo>probe){
+ probe=m.echo;rtt=Math.round((t-m.echo)*1000);lag=Math.min(.38,rtt/2000)
  }
  const estimate=t-m.elapsed-lag
  if(!Number.isFinite(offset))offset=estimate
  else offset=Math.min(t-m.elapsed,offset+Math.max(-.008,Math.min(.002,(estimate-offset)*.15)))
+ via=fast?'P2P':'СЕРВЕР '+route
+ prevAim=f.p===1&&snapshot?.state.p===1?snapshot:null
  seen=t;remote=f.id;snapshot=m
  if(m.type==='over'){s=f;done()}
 }
@@ -285,6 +308,15 @@ function tick(){
  if(host&&active)advance(t)
  if(host&&active&&(t-seen>6||t-start>34))done()
  draw()
+ if(host&&active){
+ samples++
+ if(t-since>=.5){fps=Math.round(samples/(t-since));samples=0;since=t}
+ if(!location.search.includes('clean')){
+ const stale=t-seen>.6
+ rect(56,619,288,20,navy)
+ txt((stale?'ПАУЗА '+Math.round((t-seen)*1000)+' мс':(via||'СВЯЗЬ')+'   RTT '+(rtt||'…')+' мс')+'   /   '+(fps||'…')+' FPS',200,633,12,stale?gold:white,false)
+ }
+ }
  if(finish){
  rect(-100,217,600,158,'#051537f5');txt('ИТОГ РАУНДА',200,253,20)
  txt(s.pts+' ОЧК.',200,319,60,gold);txt('БРОСКОВ   /   '+s.n,200,352,16)
@@ -311,32 +343,48 @@ const brokers=['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mq
 let broker=0,base='',topic='',peer='',heartbeat=0
 function makeQR(){
  if(!ready||!window.qrcode)return
- let q=qrcode(0,'M'),url=location.origin+location.pathname+'?v=2#'+broker+base+room+secret
+ let q=qrcode(0,'M'),url=location.origin+location.pathname+'?v=3#'+broker+base+room+secret
  q.addData(url);q.make();qr.innerHTML=q.createSvgTag({cellSize:6,margin:24,scalable:true})
 }
+const relays=new Set(),recent=new Set()
+let mid=0
 function send(data){
- if(ready&&client.connected)client.publish(topic+(host?'out':'in'),JSON.stringify({...data,room,me}),{qos:0,retain:false})
+ if(!ready)return
+ const payload=JSON.stringify({...data,room,me,mid:++mid})
+ for(const cl of relays){
+ if(!cl.connected)continue
+ if(data.type==='frame'&&cl.stream?.socket?.bufferedAmount>4096)continue
+ cl.publish(topic+(host?'out':'in'),payload,{qos:0,retain:false})
+ }
 }
-function receive(buf,fast=false){
+function receive(buf,fast=false,route=0){
  if(buf.length>24000)return
  let m;try{m=JSON.parse(buf.toString())}catch{return}
  if(!m||typeof m.me!=='string')return
- if(m.type==='rtc'){accept(m).catch(()=>{});return}
+ if(!fast&&m.mid){
+ const key=m.me+'/'+m.mid
+ if(recent.has(key))return
+ recent.add(key);if(recent.size>512)recent.delete(recent.values().next().value)
+ }
+ if(m.type==='rtc'){signalQueue=signalQueue.then(()=>accept(m)).catch(()=>{});return}
  if(host){
  if(m.type==='join'){
  if(m.room!==room||finish||owner&&owner!==m.me){send({type:'busy',to:m.me});return}
- if(!owner){owner=m.me;begin();offer().catch(()=>{})}
- send({type:'ok',to:owner});return
+ const first=!owner
+ if(first){owner=m.me;begin()}
+ send({type:'ok',to:owner})
+ if(first)offer().catch(()=>{})
+ return
  }
  if(!active||m.me!==owner||m.room!==room||!['frame','over'].includes(m.type))return
- ingest(m,fast)
+ ingest(m,fast,route)
  }else if(m.to===me){
  if(m.type==='busy'&&wait){wait=0;go.hidden=true;desc.textContent='Раунд занят. Дождись нового QR-кода на кубе.'}
  if(m.type==='ok'&&wait&&m.room===room){peer=m.me;begin();frameOut(true)}
  if(m.type==='alive'&&active&&m.me===peer&&m.room===room){
  seen=now();warn.hidden=true
  if(fast)fastAt=seen
- if(fast||seen-fastAt>1.6){ack=m.stamp;frameOut(true)}
+ if(fast||seen-fastAt>.8){ack=m.stamp;frameOut(true)}
  }
  }
 }
@@ -349,27 +397,30 @@ setInterval(()=>{
  if(host&&active&&now()-heartbeat>.48){
  heartbeat=now()
  const beat={type:'alive',to:owner,stamp:heartbeat}
- if(!direct(beat)||heartbeat-fastAt>1.6)send(beat)
+ if(!direct(beat)||heartbeat-fastAt>.8)send(beat)
  }
  if(wait&&now()-wait>6){wait=0;go.disabled=!ready;go.textContent='Играть';desc.textContent='Куб не ответил. Проверь QR-код и повтори.'}
 },65)
 function connect(){
- const cl=mqtt.connect(brokers[broker],{clientId:'pb'+rand().slice(0,18),reconnectPeriod:1800,connectTimeout:6000,queueQoSZero:false,keepalive:20})
- client=cl
+ brokers.forEach((url,index)=>{
+ const cl=mqtt.connect(url,{clientId:'pb'+rand().slice(0,18),reconnectPeriod:1800,connectTimeout:5000,queueQoSZero:false,keepalive:20})
  cl.on('error',()=>{})
  cl.on('connect',()=>cl.subscribe(topic+(host?'in':'out'),(err,grants)=>{
- if(err||!grants?.length||grants[0].qos===128||cl!==client)return
- ready=true;warn.hidden=true
+ if(err||!grants?.length||grants[0].qos===128)return
+ relays.add(cl);ready=true;warn.hidden=true
  if(host)makeQR()
  else if(!wait&&!active){go.disabled=false;go.textContent='Играть'}
+ else if(wait)send({type:'join'})
  }))
- cl.on('message',(t,b)=>{if(cl===client)receive(b)})
- cl.on('close',()=>{if(cl===client){ready=false;warn.hidden=now()-fastAt<1.6;if(phone)go.disabled=true;else qr.textContent='Подключаем куб…'}})
- setTimeout(()=>{
- if(ready||cl!==client)return
- if(host&&!active&&!broker){cl.end(true);broker=1;connect()}
- else{warn.hidden=false;warn.textContent='Нет связи. Проверь сеть или открой тренировку.'}
- },8500)
+ cl.on('message',(t,b)=>receive(b,false,index+1))
+ cl.on('close',()=>{
+ relays.delete(cl);ready=relays.size>0
+ if(ready)return
+ warn.hidden=now()-fastAt<.8
+ if(phone)go.disabled=true;else qr.textContent='Подключаем куб…'
+ })
+ })
+ setTimeout(()=>{if(!ready&&!active){warn.hidden=false;warn.textContent='Нет связи. Проверь сеть или открой тренировку.'}},8500)
 }
 function load(lib,cb){
  let urls=['https://cdn.jsdelivr.net/npm/','https://unpkg.com/']
@@ -380,7 +431,7 @@ function load(lib,cb){
 if(!solo){
  if(host){base=rand();room=rand();load('qrcode-generator@1.4.4/qrcode.js',makeQR)}
  else{let h=location.hash.slice(1);broker=Number(h[0]);base=h.slice(1,25);room=h.slice(25,49);secret=h.slice(49)}
- topic='parma59/v2/'+base+'/'
+ topic='parma59/v3/'+base+'/'
  if(/^[a-f0-9]{48}$/.test(base+room)&&brokers[broker])load('mqtt@5.10.3/dist/mqtt.min.js',connect)
  else desc.textContent='Сканируй новый QR-код'
 }
