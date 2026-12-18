@@ -8,7 +8,7 @@ const happenings=[
 const ingredients={construction:'flame',static:'arc',confetti:'fan',print:'ice',encore:'fan',bulbs:'arc',chorus:'fan',viral:'crit',grid:'arc',exam:'finish'}
 const pairs={
  mine:['mine','orb'],guard:['guard','spikes'],
- squat:['waist','fan'],carousel:['waist','wave'],inferno:['pit','flame'],vacuum:['pit','magnet'],
+ thursday:['waist','fan'],carousel:['waist','wave'],inferno:['pit','flame'],vacuum:['pit','magnet'],
  expose:['flashbulb','crit'],short:['flashbulb','arc'],permafrost:['ice','mine'],coil:['orb','arc']
 }
 const upgradeKeys=['dmg','rate','magnet','speed','hp','orb','wave',...ups.slice(7).map(u=>u[3])]
@@ -16,8 +16,8 @@ function hasPart(k){return k==='wave'?aoe>0:k==='orb'?orb>0:!!perks[k]}
 function requirements(k){return pairs[k]||[ingredients[k]||k]}
 function nextPart(k){return requirements(k).filter(x=>!hasPart(x))}
 const newCombos=[
- ['squat','Диск здоровья + Залп','Присед с рыбой','На первом повороте раз в 3 с из-под ног разлетаются 6 рыб. Каждая бьёт одну цель на 12 урона. Обычный залп остаётся.'],
- ['carousel','Диск здоровья + Ударная волна','Единственная доступная карусель','На обратном повороте раз в 3 с проходит ещё одна волна. Она наносит 24 урона в радиусе 120 и отбрасывает обычных врагов на 42.'],
+ ['thursday','Диск здоровья + Залп','Пивной четверг','Раз в 3 с в начале оборота разлетаются 6 банок пива. Каждая бьёт одну цель на 12 урона. Обычный залп остаётся.'],
+ ['carousel','Диск здоровья + Ударная волна','Единственная доступная карусель','На половине оборота раз в 3 с проходит ещё одна волна. Она наносит 24 урона в радиусе 120 и отбрасывает обычных врагов на 42.'],
  ['inferno','Воронка + Огонь','Адский слэм','На месте воронки остаётся огонь на 2,6 с. По 12 урона каждые 0,34 с.'],
  ['vacuum','Воронка + Магнит','Всё моё','Когда воронка схлопывается, все крышки и аптечки в радиусе 210 летят к тебе.'],
  ['expose','Вспышка + Критический удар','Поймали в кадре','В течение 2 с первое попадание по каждой засвеченной цели гарантированно наносит двойной урон.'],
@@ -29,12 +29,12 @@ let pits=[]
 function waistTurn(p,returning){
  for(let e of enemies)if(active(e)&&dist(p,e)<=82)hit(e,22*p.dmg)
  if(!returning){
-   if(evos.has('squat')){
+   if(evos.has('thursday')){
      const target=nearestLive(p),a=target?angle(p,target):0
      for(let j=0;j<6;j++)shoot(p,a+TAU*j/6,16,12*p.dmg,1,230)
    }
  }else if(evos.has('carousel')){
-   ring(p,120,24*p.dmg,mint,null,true)
+   ring(p,120,24*p.dmg,mint,null,true,'carousel')
    for(let e of enemies)if(active(e)&&!e.big&&dist(p,e)<120+e.r){
      let a=angle(p,e)
      e.x=clip(e.x+cos(a)*42,45,1215);e.y=clip(e.y+sin(a)*42,164,950)
@@ -43,7 +43,7 @@ function waistTurn(p,returning){
 }
 function periodicSkills(p,dt,due){
  if(due('waist',3)){
-   timers.twist=t
+   timers.twist=t;timers.spinDir=facing
    waistTurn(p,false)
    later(.42,()=>waistTurn(p,true))
  }
@@ -64,7 +64,7 @@ function periodicSkills(p,dt,due){
  }
  pits=pits.filter(o=>o.end>t)
  if(due('flashbulb',7)){
-   fx.push({x:p.x,y:p.y,ring:160,life:.42,duration:.42,f:pink,soundWave:true})
+   fx.push({x:p.x,y:p.y,ring:160,life:.42,duration:.42,f:pink,soundWave:true,style:'flash'})
    let left=5
    for(let e of enemies)if(active(e)&&dist(p,e)<=160){
      if(!e.big)e.frozen=Math.max(e.frozen||0,t+1.15)
@@ -102,8 +102,8 @@ function recipeDone(k,picked=''){
  return requirements(k).every(x=>x===picked||hasPart(x))
 }
 const combatTips={
- squat:'Первый поворот — 6 рыб по 12 урона',
- carousel:'Второй поворот — волна на 24 с толчком',
+ thursday:'6 банок пива по 12 урона',
+ carousel:'Пол-оборота — волна на 24 с толчком',
  inferno:'Воронка оставляет огонь на 2,6 с',
  vacuum:'Воронка притягивает крышки и аптечки',
  expose:'После вспышки первый удар ×2 за 2 с',

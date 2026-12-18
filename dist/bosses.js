@@ -24,7 +24,7 @@ function bossTick(b){
      mark(r*cos(u),r*sin(u),36,.14*k)
    }
    b.cast={due,x,y,a,ox:b.x,oy:b.y,marks}
-   b.nextCast=t+[5.8,5.1,5.3,5.4,4.7][i]
+   b.nextCast=t+[4.95,4.35,4.5,4.6,4.0][i]
    b.faceLeft=x<b.x
    tone(240+90*i,.26,.055,'square',820)
  }

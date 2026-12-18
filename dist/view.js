@@ -40,12 +40,11 @@ function hero(p){
  let size=H<300?70:W<390?88:92
  const spin=(t-timers.twist)/.84
  if(spin>=0&&spin<1&&mode==='play'){
-   gymTurn(p,feet,spin)
-   const swivel=sin(spin*TAU)
-   c.save();c.translate(p.x,feet-6);c.rotate(.085*swivel)
-   c.scale(1-.15*Math.abs(swivel),1-(evos.has('squat')?.18:.04)*sin(Math.PI*spin))
-   actor(id,0,0,size,frame,dir<0);c.restore()
- }else actor(id,p.x,feet,size+(frame===0?Math.round(sin(t*4)*1.3):0),frame,dir<0);c.globalAlpha=1
+   gymTurn(p,feet,spin,size)
+   c.globalAlpha=1
+   return
+ }
+ actor(id,p.x,feet,size+(frame===0?Math.round(sin(t*4)*1.3):0),frame,dir<0);c.globalAlpha=1
  if(id===9&&t-ultAt<.5){let v=t-ultAt;for(let j=0;j<12;j++){let a=j*TAU/12+v;line('M'+p.x+' '+(p.y-44)+' l'+cos(a)*74+' '+sin(a)*74,'#fffaae',2)}}
  if(id===9&&frame===4)tweet(p.x+dir*26,p.y-19,dir<0?Math.PI:0)
  if(id===3&&frame===0)item(1,p.x+dir*27,p.y-4,38)
@@ -160,22 +159,69 @@ function hud(p){
 
 // The crest reaches the hit radius, then breaks into receding arcs and fragments.
 function shockwave(f){
- if(f.soundWave)return soundArt(f)
- const age=clip(1-f.life/f.duration,0,1),big=f.ring>160
- const reach=1-(1-Math.min(1,age*1.55))**3,r=f.ring*reach
- const count=big?28:f.ring>75?15:9,step=TAU/count
- at(f.x,f.y,(f.f===pink?-1:1)*age*.32,()=>{
+ const age=clip(1-f.life/f.duration,0,1),style=f.style||'burst'
+ const reach=1-(1-Math.min(1,age*(f.soundWave?1:1.55)))**3
+ const r=f.soundWave?f.ring*(7+67*reach)/74:f.ring*reach
+ const waveform=f.soundWave&&style!=='carousel'&&style!=='flash'
+ if(waveform)soundArt(f)
+ const count=f.ring>160?24:f.ring>75?12:7,step=TAU/count
+ at(f.x,f.y,(style==='slash'?-2.4:style==='carousel'?2.1:.45)*age,()=>{
    c.globalAlpha=Math.min(1,(1-age)*3)
    for(let j=0;j<count;j++){
-     let a=j*step,h=(big?32:16)*(1-age),d=r-h*.32
-     const z=[]
-     for(let i=0;i<7;i++){
-       let u=a+step*i*.14,v=d+(i===2?h*(.5+.4*sin(j*9)):i%2?-h*.21:0)
-       z.push(Math.round(v*cos(u)),Math.round(v*sin(u)))
+     let a=j*step,x=cos(a),y=sin(a)
+     if(!waveform){
+       let z=[]
+       for(let i=0;i<8;i++){
+         let u=a+step*i*.14
+         let d=r+(style==='slash'?((j%4)*8+i-18)*(1-age):style==='bulbs'?sin(i*.45)*5:(i===2?10:-3)*(1-age))
+         z.push(Math.round(d*cos(u)),Math.round(d*sin(u)))
+       }
+       let color=style==='carousel'?[mint,gold,pink][j%3]:style==='flash'?white:style==='guard'?gold:style==='ice'?'#38baff':style==='bulbs'?'#71405a':style==='slash'?(j%4<2?mint:pink):f.f
+       streak(z,style==='slash'?10:7,ink);streak(z,4,color)
+       if(style!=='bulbs')streak(z.slice(2,10),2,white)
      }
-     streak(z,7,ink);streak(z,4,f.f);streak(z.slice(2,8),2,white)
-     let x=cos(a),y=sin(a),q=r+age*(15+12*cos(j*7))
-     streak([x*q,y*q,x*(q+h),y*(q+h)],3,j%2?white:f.f)
+     if(age<.1||j%2&&(waveform||style==='flash'))continue
+     const d=r+(style==='slash'?9:0)
+     at(x*d,y*d,a,()=>{
+       const s=Math.min(1,r/42)
+       c.scale(s,s)
+       switch(style){
+         case 'bulbs':
+           c.rotate(-a-.45*age)
+           R(-4,-6,8,7,ink);R(-3,-5,6,2,white)
+           dot(0,5,7,ink);dot(0,5,5,[pink,gold,mint][(j+Math.floor(age*6))%3]);R(-3,2,3,3,white)
+           break
+         case 'slash':
+           if(j%4===0)path('M-16 -7 L12 0 -12 7 -3 0Z',white,ink,2)
+           else R(4,3,3,7,pink)
+           break
+         case 'ice':
+           path('M-7 -6 L17 -3 8 1 11 6 -8 4Z','#47bfff',ink,2)
+           path('M-5 -3 L14 -3 -1 1Z',white,null);R(19,-4,4,4,mint)
+           break
+         case 'bite':
+           path('M-4 -9 Q20 -7 20 2 Q12 -2 -5 7Z','#fff2ad',ink,2)
+           R(5,-5,6,2,white);R(-6,-8,4,15,red)
+           break
+         case 'guard':
+           R(-5,-9,11,18,ink);R(-3,-6,7,13,gold);R(-3,-2,7,4,ink)
+           path('M3 -6 L21 1 3 6Z','#acc1da',ink,2);R(6,-2,7,2,white)
+           break
+         case 'flash':
+           path('M-8 -3 L2 -4 5 -17 8 -4 20 0 7 3 5 15 1 3Z',white,ink,2)
+           break
+         case 'carousel':
+           path('M-10 -9 L0 -3 10 -9 0 14Z',j%2?mint:gold,ink,2)
+           break
+         case 'music':
+           c.rotate(-a-.45*age);R(0,-11,4,16,ink);R(0,-11,10,5,white);dot(-2,5,6,ink);dot(-2,5,4,pink)
+           break
+         case 'super':
+           if(j%3===0){c.rotate(-a-.45*age);riot(13,-6,0,38);break}
+         default:
+           path('M1 -4 L13 -6 10 -1 24 -3 6 6 9 1 0 4Z',j%2?white:gold,ink,2)
+       }
+     })
    }
  })
 }
@@ -685,25 +731,58 @@ function waistArt(x,y,turn,k,icon=false){
    }
  })
 }
-function fishArt(b){
+function canArt(b){
+ const v=1.75-b.life
  at(b.x,b.y,b.a,()=>{
-   if(cos(b.a)<0)c.scale(1,-1)
-   path('M-9 -2 L-16 -7 -15 0 -16 7 -8 3 Q4 10 14 0 Q7 -8 0 -5 L-5 -9 -4 -4Z','#43c0ae',ink,2)
-   path('M-8 1 L9 0 3 4 -5 3Z',white,null)
-   R(5,-3,3,3,ink);R(6,-3,1,1,white);R(-2,2,4,3,'#ff5534')
+   for(let j=1;j<=6;j++){
+     let h=2+Math.floor(j%3)
+     R(-8-j*4,5*sin(v*19+j*4),h,h,j%2?white:gold)
+   }
+   c.rotate(v*11)
+   R(-9,-12,18,24,ink);R(-7,-14,14,28,ink)
+   R(-7,-11,14,22,'#bb3818');R(-6,-11,10,22,'#ffa318')
+   R(-5,-10,3,20,'#ffe73b');R(-6,-12,12,2,white);R(-6,10,12,2,'#b4d7eb')
+   R(-7,-6,14,12,'#ba1446');R(-6,-5,12,10,ink)
+   R(-4,-4,8,6,white);R(-3,2,6,2,white)
+   R(-3,-2,2,3,ink);R(1,-2,2,3,ink)
+   R(-5,-9,2,3,white);R(4,6,2,3,gold)
  })
 }
-function gymTurn(p,feet,v){
- let a=sin(v*TAU),r=82
- waistArt(p.x,feet-2,a*.95,1.42)
- c.save();c.translate(p.x,p.y);c.scale(1,.64)
- for(let j=0;j<3;j++){
-   let start=j*TAU/3+(v<.5?v:1-v)*6
-   for(let [w,f] of [[8,ink],[4,j===1?gold:mint]]){
-     c.beginPath();c.arc(0,0,r,start,start+1.23);c.strokeStyle=f;c.lineWidth=w;c.stroke()
+function gymTurn(p,feet,v,size){
+ const dir=timers.spinDir||1,angle=TAU*v*dir
+ shadow(p.x,feet+4,42)
+ waistArt(p.x,feet-2,angle,1.42)
+ // Feet stay locked to the rotating deck. The attack direction cannot reset the turn.
+ const frame=Math.floor(v*12+.5)%12
+ const pose=[0,1,1,2,2,2,2,1,1,0,0,0][frame]
+ const flip=(frame>5&&frame<11)!==(dir<0)
+ const wheel=front=>{
+   for(let j=0;j<3;j++){
+     const a=angle+TAU*j/3
+     for(let k=0;k<11;k++){
+       const u=a-dir*k*.128
+       if((sin(u)>0)!==front)continue
+       const x=82*cos(u),y=51*sin(u)
+       at(p.x+x,p.y+y,u,()=>{
+         c.scale(1,dir)
+         const w=6-k*.41
+         R(-w,-7,2*w,14,ink);R(-w+2,-7,2*w-4,14,j===0?gold:j===1?mint:pink)
+         if(k===0)path('M-9 -3 L-2 17 10 -8 1 -4 3 -14Z',white,ink,2)
+         if(k%3===0)R(9,-2,4,4,white)
+       })
+     }
    }
  }
- c.restore()
+ wheel(false)
+ at(p.x,feet-6,0,()=>{
+   c.scale(flip?-1:1,1)
+   if(!pose)sprite('h'+Math.floor(id/5),id%5,0,0,0,size,false,true)
+   else{
+     const w=Math.round(size*84/88*([3,6].includes(frame)?.82:1))
+     c.drawImage(sheets.turn,id%7*84,(Math.floor(id/7)+(pose===1?2:0))*88,84,88,-Math.round(w/2),-size,w,size)
+   }
+ })
+ wheel(true)
 }
 function pitArt(x,y,a,k){
  at(x,y,a,()=>{

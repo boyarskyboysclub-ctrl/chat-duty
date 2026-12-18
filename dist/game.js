@@ -53,7 +53,7 @@ function lobby(){
  if(id===9)tweet(W/2+h*.36,y-h*.51,0)
 }
 async function bootGame(){
- let names=['perm','effects','riot','bosses',...Object.keys(sizes)]
+ let names=['perm','effects','riot','bosses','turn',...Object.keys(sizes)]
  await Promise.all(names.map(async key=>{let im=new Image();im.src=key+'.png';await im.decode();sheets[key]=im}))
  roster.forEach(([name],i)=>{
  let b=document.createElement('button');b.title=name;b.ariaLabel=name
@@ -132,7 +132,7 @@ function spawnVariant(){
 const perkQuotes=['Вдруг следущим взорвут пиво','Нихуя ты скорострел','Магнитные бури','Скорость - мое второе имя','Ваше здоровье','и так по кругу','Пиздец гремело да','Вот это мощно','Вот это броня','Пизда сзади','В Перми холодно','И током ебашить','Блядь, второй залп, сука...','Суп все лечит','Так что ускоряйся','И кусают сильно больно','Да убейте его уже','Красиво горит']
 ups.forEach((u,i)=>u[0]=perkQuotes[i])
 ups.push(
- ['Встаешь и крутишься','Раз в 3 с крутишь тазом на синем диске. Два удара вокруг себя по 22 урона в радиусе 82.',()=>perks.waist=1,'waist',1],
+ ['Встаешь и крутишься','Раз в 3 с делаешь полный оборот на синем диске. Два удара вокруг себя по 22 урона в радиусе 82.',()=>perks.waist=1,'waist',1],
  ['всех жестко затянуло','Раз в 8 с стягивает обычных врагов на 2 с. В финале взрыв на 40 урона.',()=>perks.pit=1,'pit',1],
  ['Так можно и послепнуть','Раз в 7 с оглушает обычных врагов в радиусе 160 на 1,15 с.',()=>perks.flashbulb=1,'flashbulb',1]
 )
@@ -193,7 +193,7 @@ function level(){
 }
 function frost(o,r,duration){
  for(let e of enemies)if(!e.big&&dist(o,e)<=r+e.r)e.frozen=t+duration
- fx.push({x:o.x,y:o.y,ring:r,life:.52,duration:.52,f:mint})
+ fx.push({x:o.x,y:o.y,ring:r,life:.52,duration:.52,f:mint,style:"ice"})
 }
 function passives(dt){
 
@@ -230,7 +230,7 @@ function passives(dt){
 }
 function heal(n){player.hp=Math.min(player.max,player.hp+n)}
 function add(i,big=false,skin=i){let a=rnd()*TAU,r=Math.min(560,Math.max(viewW,viewH)*.51),x=clip(player.x+cos(a)*r,55,1205),y=clip(player.y+sin(a)*r,178,933);if(Math.hypot(x-player.x,y-player.y)<102){x=player.x+(player.x>630?-1:1)*180}
- let hp=big?(i===4?4600:460+wave*310):[16,11,43,26][i]*(1.13+t/124);
+ let hp=big?(i===4?9200:Math.round((460+wave*310)*2.25)):[16,11,43,26][i]*(1.13+t/124);
  enemies.push({x,y,hp,max:hp,i,skin,big,r:big?26:10,speed:(big?49:[37,66,29,44][i])+t*.054,hit:0,mark:0});if(big){hazards=[];boss=enemies.at(-1);beep(114,.45)}}
 function burst(e,n,f){for(let i=0;i<n;i++)fx.push({x:e.x,y:e.y,vx:rnd()*128-64,vy:-rnd()*100,life:.25+rnd()*.35,f:i%3?f:ink,s:1+rnd()*4})}
 function hit(e,d,canCrit=true){if(!active(e)||mode!=='play')return;if(canCrit&&e.exposed>t){d*=2;e.exposed=0}else if(canCrit&&perks.crit&&rnd()<perks.crit*.1)d*=2;e.hp-=d;if(perks.finish&&!e.big&&e.hp<e.max*.2)e.hp=0;spark(e,d);e.hit=.14;if(e.hp<=0){fx.push({x:e.x,y:e.y,vx:72*rnd()-36,vy:-109,life:.63,eye:true});burst(e,12,'#e62452');burst(e,5,[mint,pink,'#bb75ff',gold,red][e.i]);reward(e)}}
@@ -239,7 +239,7 @@ function explosion(p,r,palette=0){
  const duration=r>70?.56:.44
  fx.push({blastFX:true,x:p.x,y:p.y,r,palette,life:duration,duration})
 }
-function ring(p,r,d,f,palette=null,soundWave=false){for(let o of objects)if(!o.broken&&dist(p,o)<r)breakable(o);let duration=r>160?.62:r>75?.46:.34;if(palette!==null)explosion(p,r,palette);else fx.push({x:p.x,y:p.y,ring:r,life:duration,duration,f,soundWave});for(let e of enemies)if(dist(p,e)<r+e.r)hit(e,d)}
+function ring(p,r,d,f,palette=null,soundWave=false,style="burst"){for(let o of objects)if(!o.broken&&dist(p,o)<r)breakable(o);let duration=r>160?.62:r>75?.46:.34;if(palette!==null)explosion(p,r,palette);else fx.push({x:p.x,y:p.y,ring:r,life:duration,duration,f,soundWave,style});for(let e of enemies)if(dist(p,e)<r+e.r)hit(e,d)}
 function shoot(o,a,typ,d,pierce=1,speed=235){let hand=o===player&&typ===id&&t-ultAt>.1;shots.push({hand,x:o.x,y:o.y,a,typ,d,pierce,speed,life:1.75,seen:new Set()})}
 let helpers=[],homing=[]
 function active(e){return e.hp>0&&!e.form}
@@ -302,7 +302,7 @@ function specialsTick(dt){
      let dest=target||{x:player.x+66*cos(t*4),y:player.y+66*sin(t*4)}
      s.a=angle(s,dest);let v=Math.min(dt*380,dist(s,dest));s.x+=v*cos(s.a);s.y+=v*sin(s.a)
      for(let e of enemies)if(active(e)&&!(e.musicUntil>t)&&dist(s,e)<e.r+27){
-       e.musicUntil=t+.42;hit(e,48*player.dmg);if(perks.personal)ring(e,62,20*player.dmg,pink,null,true);burst(e,5,red)
+       e.musicUntil=t+.42;hit(e,48*player.dmg);if(perks.personal)ring(e,62,20*player.dmg,pink,null,true,'music');burst(e,5,red)
      }
    }
  }
@@ -317,7 +317,7 @@ function ultimate(){
  if(id===10)for(let i=-5;i<=5;i++)shoot({x:p.x-420,y:p.y+i*43},0,id+20,180*p.dmg,999,540)
  if(id===1)for(let e of enemies.slice(0,14))drop(e);
  if([6,9,12].includes(id))for(let j=0;j<32;j++)shoot(p,j*TAU/32,id,p.dmg*65,5)
- ring(p,id===9?500:125,48*p.dmg,gold)}
+ ring(p,id===9?500:125,48*p.dmg,gold,null,false,'super')}
 ability.onclick=ultimate;
 function drop(e){if(id===1&&perks.personal)frost(e,52,1.1);if(evos.has("construction"))groundFire(e,42);fx.push({x:e.x,y:e.y,house:true,life:.5});ring(e,52,32*player.dmg,gold,0)}
 function attack(e){weaponSound();attackAt=t;attackDir=e.x>player.x?1:-1;let p=player,a=angle(p,e),d=p.dmg*(buff>0?1.65:1);fire=[.49,.88,.53,.74,.36,.4,.42,.55,.31,.14,.56,.58,.72,.42][id]/p.rate;
@@ -328,14 +328,14 @@ function attack(e){weaponSound();attackAt=t;attackDir=e.x>player.x?1:-1;let p=pl
    if(sig){let other=enemies.find(m=>m!==e&&m.hp>0);if(other)drop(other)}
  }else if(id===2)shoot(p,a,2,35*d,5,325)
  else if(id===6||id===7){
-   ring(p,id===6?99:112,d*23,id===6?mint:pink)
-   if(sig&&id===6)later(.15,()=>ring(point,99,d*23,mint))
+   ring(p,id===6?99:112,d*23,id===6?mint:pink,null,false,id===6?'slash':'bulbs')
+   if(sig&&id===6)later(.15,()=>ring(point,99,d*23,mint,null,false,'slash'))
    if(sig&&id===7)frost(p,112,1)
    if(perks.personal&&id===6&&rounds%3===0)for(let j=-1;j<=1;j++)shoot(p,a+j*.24,6,20*d,3)
-   if(evos.has('encore'))ring(p,132,11*d,mint)
+   if(evos.has('encore'))ring(p,132,11*d,mint,null,false,'slash')
    if(evos.has('bulbs'))electricBite()
  }else if(id===4){
-   if(dist(pet,e)<35){let r=buff>0?85:37;ring(pet,r,d*29,gold);if(evos.has("arc"))electricBite();if(sig)frost(pet,r,1);if(perks.personal&&p.move)ring(pet,r,9*d,gold)}
+   if(dist(pet,e)<35){let r=buff>0?85:37;ring(pet,r,d*29,gold,null,false,'bite');if(evos.has("arc"))electricBite();if(sig)frost(pet,r,1);if(perks.personal&&p.move)ring(pet,r,9*d,gold,null,false,'bite')}
    else{fire=.05;attackAt=-1}
  }else if(id===10){
    for(let s of [-1,1]){let o={x:p.x+s*27,y:p.y-16},dir=angle(o,e);shoot(o,dir,10,d*17,2);if(sig)later(.09,()=>shoot(o,dir,10,d*17,2))}
@@ -352,7 +352,7 @@ function attack(e){weaponSound();attackAt=t;attackDir=e.x>player.x?1:-1;let p=pl
 function hurt(e,damage){
  let p=player
  if(immune>0||mode!=='play')return
- if(perks.guard&&!(timers.guard>t)){timers.guard=t+12;tone(1300,.23,.05,"triangle",124);if(evos.has("guard")){if(e)hit(e,(e.big?120:55)*p.dmg);ring(p,108,32*p.dmg,mint)}fx.push({brokenGuard:true,x:p.x,y:p.y-11,life:.38});immune=.66;burst(p,12,mint);return}
+ if(perks.guard&&!(timers.guard>t)){timers.guard=t+12;tone(1300,.23,.05,"triangle",124);if(evos.has("guard")){if(e)hit(e,(e.big?120:55)*p.dmg);ring(p,108,32*p.dmg,mint,null,false,'guard')}fx.push({brokenGuard:true,x:p.x,y:p.y-11,life:.38});immune=.66;burst(p,12,mint);return}
  hurtAt=t;shake=5;p.hp-=damage;immune=.66;beep(105);if(p.hp<=0)return end(false);if(perks.spikes)ring(p,110,55*perks.spikes*p.dmg,pink,1)}
 // Lock the impact point once. Moving out of the paint always dodges the hit.
 let hazards=[],nextStrike
@@ -431,7 +431,7 @@ function tick(dt){
  fx=fx.filter(f=>f.life>0);if(xp>=need&&mode==='play')level()
 }
 function projectile(b){if(b.life>1.695&&b.typ<20)return;
- if(b.typ===16)return fishArt(b)
+ if(b.typ===16)return canArt(b)
  if(b.typ===2)return badge('symbol',b.x,b.y,33,Math.PI/4)
  if(b.typ===11)return badge('book',b.x,b.y,31,b.a+t*7)
  if(b.hand&&b.typ!==10){let u=Math.max(0,1-(1.695-b.life)/.32);b={...b,x:b.x+Math.sign(cos(b.a))*39*u,y:b.y-24*u}}
