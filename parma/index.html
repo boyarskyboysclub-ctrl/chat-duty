@@ -1,5 +1,5 @@
 <!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><title>ПАРМА • Бросок на кубе</title>
-<link rel="preload" as="image" href="art/menny.webp"><style>@font-face{font-family:Damn;src:url(art/damn.ttf) format("truetype");font-display:swap}
+<link rel="preload" as="image" href="art/menny.webp"><link rel="preload" as="image" href="art/gear.webp"><link rel="preload" as="image" href="art/arena.webp"><style>@font-face{font-family:Damn;src:url(art/damn.ttf) format("truetype");font-display:swap}
 @font-face{font-family:Squares;src:url(art/squares.woff2) format("woff2");font-weight:900;font-display:swap}
 :root{--ink:#17274d;--sky:#425995;--orange:#f66821;--paper:#f0efed}
 *{box-sizing:border-box;touch-action:none;user-select:none}body{margin:0;background:var(--ink);color:white;font:900 16px Squares,Arial,sans-serif;overflow:hidden}
@@ -49,11 +49,30 @@ function dot(x,y,r,f,st,w){oval(x,y,r,r,f,st,w)}
 function path(a,f,st,w=3){c.beginPath();c.moveTo(a[0],a[1]);for(let i=2;i<a.length;i+=2)c.lineTo(a[i],a[i+1]);if(f){c.closePath();c.fillStyle=f;c.fill()}if(st){c.strokeStyle=st;c.lineWidth=w;c.stroke()}}
 function line(x,y,u,v,w,f){path([x,y,u,v],null,f,w)}
 function txt(a,x,y,h,f=white,it=true){c.fillStyle=f;c.font='900 '+h+'px Squares,Arial';c.textAlign='center';c.fillText(a,x,y)}
+let gym=null,gear=null
 function resize(){
  let d=Math.min(devicePixelRatio,host?Math.min(1920/innerWidth,1080/innerHeight):2,2),W=innerWidth,H=innerHeight;canvas.width=W*d;canvas.height=H*d
  scale=Math.min(W/386,H/640);ox=W/2-200*scale;oy=H/2-320*scale
  c.setTransform(d*scale,0,0,d*scale,d*ox,d*oy);c.lineJoin=c.lineCap='round'
  let a=-ox/scale,b=400-a,z=-oy/scale,g=c.createLinearGradient(0,z,0,374)
+ if(gym?.naturalWidth&&gear?.naturalWidth){
+ const w=Math.max(b-a,850),top=Math.min(z,0),bottom=Math.max(640-z,640)
+ rect(a,top,b-a,bottom-top,navy)
+ c.drawImage(gym,0,0,1672,592,200-w/2,top,w,378-top)
+ c.drawImage(gym,0,591,1672,350,200-w/2,377.5,w,bottom-377.5)
+ const shade=c.createLinearGradient(0,439,0,646)
+ shade.addColorStop(0,'#07133400');shade.addColorStop(.68,'#091338c9');shade.addColorStop(1,'#060e2cfa')
+ rect(a,439,b-a,bottom-438,shade)
+ const vignette=c.createLinearGradient(0,top,0,105)
+ vignette.addColorStop(0,'#040a2490');vignette.addColorStop(1,'#040a2400');rect(a,top,b-a,105-top,vignette)
+ oval(200,383,51,6,'#08163470')
+ const tower=c.createLinearGradient(178,0,222,0)
+ for(const [t,col] of [[0,'#0c1538'],[.11,'#4974c6'],[.16,'#2c4993'],[.72,'#172b6a'],[.84,'#122257'],[.92,'#101740'],[1,'#020a2f']])tower.addColorStop(t,col)
+ panel(189,200,22,131,3,navy);line(193,212,193,298,2,'#78a3e6')
+ panel(177,277,46,106,5,'#050e30');panel(179,279,42,101,4,tower)
+ line(182,282,215,282,1,'#629dfd');logo(200,316,28);big('ПЕРМЬ',200,360,21,white,33)
+ c.drawImage(gear,26,74,923,594,105,95,190,122)
+ }else{
  g.addColorStop(0,'#020a27');g.addColorStop(.52,'#405c9d');g.addColorStop(1,'#152447')
  rect(a,z,b-a,650-2*z,g)
  for(let i=-9;i<=9;i++){
@@ -86,10 +105,14 @@ function resize(){
  path([108,212,108,105,292,105,292,212,108,212],null,white,5)
  path([162,195,162,145,238,145,238,195],null,white,4)
  big('ПЕРМЬ',200,135,29,white,135)
+ }
  bg=document.createElement('canvas');bg.width=canvas.width;bg.height=canvas.height;bg.getContext('2d').drawImage(canvas,0,0)
 }
 onresize=resize;resize()
 function ball(x,y,r,t){
+ if(gear?.naturalWidth){
+ c.save();c.translate(x,y);c.rotate(t);c.drawImage(gear,969,225,539,541,-r,-r,r*2,r*2);c.restore();return
+ }
  c.save();c.translate(x,y);c.scale(r/40,r/40);c.rotate(t)
  dot(0,0,40,'#bd320b',navy,3);dot(-2,-4,36,orange);oval(-11,-15,21,15,'#ff9944')
  for(let j=0;j<2;j++){line(-39,0,39,0,3,navy);c.rotate(Math.PI/2)}
@@ -104,6 +127,8 @@ let atlas=null,mask=null,crest=null
 const size=.462
 function loadArt(){
  if(typeof Image==='undefined')return
+ gear=new Image();gear.onload=resize;gear.src='art/gear.webp'
+ gym=new Image();gym.onload=resize;gym.src='art/arena.webp'
  atlas=new Image()
  atlas.onload=()=>{
  const hit=document.createElement('canvas');hit.width=1536;hit.height=1024
@@ -210,6 +235,21 @@ function traj(t){
  let u=t*300/(300+(s.dy-104)*.7+Math.max(0,s.dy-119)*2)
  return [200+s.dx*u*1.6,463-(833+power())*u+565*u*u]
 }
+function net(stretch,sway,hit){
+ const rope=(j,i)=>{
+ const f=j/6, u=i/5-1, r=41-(15+hit*3)*Math.sin(f*1.6)+hit*7*Math.sin(f*3.1)
+ return [200+sway*f+u*r,198+(44+stretch)*f+(1-u*u)*(8-f*4)]
+ }
+ for(let layer=0;layer<2;layer++){
+ c.beginPath()
+ for(let j=0;j<6;j++)for(let i=j%2;i<=10;i+=2){
+ let [x,y]=rope(j,i)
+ for(let k of [-1,1])if(i+k>=0&&i+k<=10){c.moveTo(x,y);c.lineTo(...rope(j+1,i+k))}
+ }
+ c.strokeStyle=layer?'#f3fcff':'#0a1f46af';c.lineWidth=layer?1.52:3.1;c.stroke()
+ }
+ oval(200+sway,246+stretch,26-hit*3,4,null,'#f3fcff',1.7)
+}
 function draw(){
  sound()
  const age=.84-s.flash,hit=s.msg===1?Math.max(0,1-age*3):0
@@ -228,16 +268,17 @@ function draw(){
  }
  c.restore()
  }
- oval(200,195,43,8,null,'#a32a0f',6)
+ if(gear?.naturalWidth)c.drawImage(gear,112,751,749,80,154,185,92,10)
+ else oval(200,195,43,8,null,'#a32a0f',6)
  if(defended())oval(s.bx,465,43+(s.by-345)*.14,9,'#00195065')
  if(s.p===1){
  for(let i=1;i<=16;i++){let [x,y]=traj(i/17);dot(x,y,4.8-i*.13,white,navy,1)}
  let [x,y]=traj(1);oval(x,y,12,6,null,gold,4)
  }
  if(s.p>=2&&s.z>=163&&s.msg!==3)projectile()
- for(let i=0;i<9;i++)for(let j of [-1,1])line(158+i*10.5,195,176+Math.max(0,Math.min(8,i+j*2))*6+bounce,246+stretch,1.55,'#ffffffcd')
- oval(200+bounce,246+stretch,24+hit*5,4,null,white,2)
- path([157,195,168,201,200,204,232,201,243,195],null,orange,6)
+ net(stretch,bounce,hit)
+ if(gear?.naturalWidth)c.drawImage(gear,112,831,749,119,154,195,92,14.875)
+ else path([157,195,168,201,200,204,232,201,243,195],null,orange,6)
  if(defended())bear(s.bx,s.by)
  if(s.p<2||s.z<163||s.msg===3){
  if(!s.p)dot(200,463,49+3*Math.sin(now()*5),'#ffffff65')
@@ -550,7 +591,7 @@ const brokers=['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mq
 let broker=0,base='',topic='',peer='',heartbeat=0
 function makeQR(){
  if(!ready||!window.qrcode)return
- let q=qrcode(0,'M'),url=location.origin+location.pathname+'?v=7#'+broker+base+room+secret
+ let q=qrcode(0,'M'),url=location.origin+location.pathname+'?v=8#'+broker+base+room+secret
  q.addData(url);q.make();qr.innerHTML=q.createSvgTag({cellSize:6,margin:24,scalable:true})
 }
 const relays=new Set(),recent=new Set()
