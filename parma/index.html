@@ -41,14 +41,35 @@ button{position:fixed;top:61%;left:10%;width:80%;font-size:min(5vw,3.6vh);paddin
 #knob{position:absolute;inset:6%;border-radius:50%;background:url(art/gear.webp) 97.19% 46.58% / 285% 189.3% no-repeat;filter:drop-shadow(0 10px 8px #0006)}
 #pad[data-locked="1"] #knob{opacity:.26;transition:opacity .15s}
 @media(orientation:landscape){#pad header{position:absolute;left:7%;top:30%}#pad footer{width:32%;right:2%;bottom:42%}#well{width:35vh}}
+body.presenter #hero,body.presenter #streak{display:none}
+body.presenter #menu{justify-content:space-evenly;padding:2vw;background:#142449;color:white}
+body.presenter #menu:before{display:none}
+body.presenter #card{position:static;width:min(51vw,77vh);transform:none}
+body.presenter #qr{font-size:min(3vw,4vh)}
+body.presenter #copy{width:37vw}
+body.presenter h1{font-size:min(10vw,21vh)}
+body.presenter em{color:#ff8641}
+body.presenter #card p{margin:1vh 0 0}
+#renew{cursor:pointer}
+@media(max-aspect-ratio:11/10){
+body.presenter #menu{flex-direction:column;align-items:center;text-align:center;justify-content:center;gap:3vh}
+body.presenter #card{width:min(94vw,62vh)}
+body.presenter #copy{width:97vw}
+body.presenter #copy p{position:static;font-size:min(4vw,2.4vh)}
+body.presenter small,body.presenter h1{display:none}
+body.presenter #qr{font-size:5.5vw}
+}
 </style>
 <canvas id="game"></canvas>
-<section id="menu"><div id="streak"></div><div id="hero" aria-hidden="true"></div><div id="copy"><small><img class="crest" src="art/crest.png" alt="Бетсити Парма">БЕТСИТИ ПАРМА<br>ПЕРМЬ</small><h1 id="headline">БРОСОК<br><em>НА КУБЕ</em></h1><p id="desc">Телефон — твой геймпад.<br>На броски — 30 секунд.</p><button id="go" hidden>Играть</button></div><div id="card"><div id="qr">Подключаем куб…</div><p>Сканируй QR и жми «Играть»</p></div></section>
-<div id="tools"><a href="?solo" target="_blank">Тренировка</a><a id="wide">На весь экран</a></div><section id="pad" hidden><header><img class="crest" src="art/crest.png" alt="">ПАРМА</header><div id="well"><div id="knob"></div></div><footer><span id="hint">ТЯНИ ВНИЗ</span>СМОТРИ НА КУБ</footer></section><div id="alert" hidden>Восстанавливаем связь…</div>
+<section id="menu"><div id="streak"></div><div id="hero" aria-hidden="true"></div><div id="copy"><small><img class="crest" src="art/crest.png" alt="Бетсити Парма">БЕТСИТИ ПАРМА<br>ПЕРМЬ</small><h1 id="headline">БРОСОК<br><em>НА КУБЕ</em></h1><p id="desc">Телефон — твой геймпад.<br>На броски — 30 секунд.</p><button id="go" hidden>Играть</button></div><div id="card"><div id="qr">Подключаем куб…</div><p>Одно подключение</p></div></section>
+<div id="tools"><a id="renew">Обновить код</a><a id="wide">На весь экран</a></div><section id="pad" hidden><header><img class="crest" src="art/crest.png" alt="">ПАРМА</header><div id="well"><div id="knob"></div></div><footer><span id="hint">ТЯНИ ВНИЗ</span>СМОТРИ НА КУБ</footer></section><div id="alert" hidden>Восстанавливаем связь…</div>
 <script>
 const $=i=>document.getElementById(i),canvas=$('game'),c=canvas.getContext('2d',{alpha:false,desynchronized:true}),menu=$('menu'),go=$('go'),desc=$('desc'),qr=$('qr'),warn=$('alert')
-const solo=location.search.includes('solo')||location.protocol==='file:',phone=!!location.hash&&!solo,host=!solo&&!phone
-if(!host)document.body?.classList.add('player')
+window.addEventListener?.('hashchange',()=>location.reload())
+window.addEventListener?.('pageshow',e=>{if(e.persisted)location.reload()})
+const pair=location.hash.match(/^#(cube|mc)-([a-f0-9]{32})$/)
+const solo=false,host=pair?.[1]==='cube',presenter=pair?.[1]==='mc',phone=/^#0[a-f0-9]{80}$/.test(location.hash),invalid=!host&&!presenter&&!phone
+document.body?.classList.add(presenter?'presenter':'player')
 const now=()=>performance.now()/1000,rand=()=>Array.from(crypto.getRandomValues(new Uint8Array(12)),v=>v.toString(16).padStart(2,'0')).join('')
 let scale,ox,oy,bg,active=false,finish=0,drag=null,start=0,last=0,client,ready=false,owner='',room='',me=rand(),seen=0,wait=0,remote=0,serial=0,round=0
 const gold='#ff853a',navy='#142449',blue='#394f87',white='#f6f5f2',orange='#ff6516'
@@ -119,7 +140,7 @@ function resize(){
  }
  bg=document.createElement('canvas');bg.width=canvas.width;bg.height=canvas.height;bg.getContext('2d').drawImage(canvas,0,0)
 }
-if(!phone){onresize=resize;resize()}else canvas.hidden=true
+if(host){onresize=resize;resize()}else canvas.hidden=true
 function ball(x,y,r,t){
  if(gear?.naturalWidth){
  c.save();c.translate(x,y);c.rotate(t);c.drawImage(gear,969,225,539,541,-r,-r,r*2,r*2);c.restore();return
@@ -186,7 +207,7 @@ function logo(x,y,w){
  path([29,19,238,19,238,141,248,154,248,167,238,182,222,220,200,248,170,276,134,298,96,274,65,247,43,219,29,181,20,167,20,153,29,141],'#fff')
  c.clip();c.drawImage(crest,0,0);c.restore()
 }
-if(!phone)loadArt()
+if(host)loadArt()
 function defended(){return s.n>=(s.p>=2?3:2)}
 let audioCtx,noise,heard=''
 function unlock(){
@@ -199,7 +220,7 @@ function unlock(){
  if(audioCtx.state==='suspended')audioCtx.resume().catch(()=>{})
  }catch{}
 }
-if(!phone)document.addEventListener?.('pointerdown',unlock,{passive:true})
+if(host)document.addEventListener?.('pointerdown',unlock,{passive:true})
 function tone(a,b,life,vol,delay=0,hiss=false){
  const ac=audioCtx;if(!ac||ac.state!=='running')return
  const t=ac.currentTime+delay,g=ac.createGain(),o=hiss?ac.createBufferSource():ac.createOscillator()
@@ -592,7 +613,7 @@ function stopPad(lost=false){
  active=false;drag=pending=null;pad.hidden=true;warn.hidden=true
  menu.hidden=false;go.hidden=true;rejected=true
  $('headline').innerHTML=lost?'СВЯЗЬ<br><em>ПОТЕРЯНА</em>':'РАУНД<br><em>ОКОНЧЕН</em>'
- desc.textContent='Для новой игры сканируй QR-код на кубе'
+ desc.textContent='За новым QR-кодом обратись к ведущему'
  pc?.close()
  for(const cl of relays)cl.end?.(true)
 }
@@ -606,11 +627,11 @@ function begin(){
 }
 function done(){
  active=false;finish=now();drag=null
- if(host)feedback(true)
+ if(host){starting=false;feedback(true);broadcast()}
 }
 function lobby(){
  finish=0;owner='';remote=0;s=fresh();menu.hidden=$('tools').hidden=false
- resetLink();secret=rand().slice(0,8)+rand();room=rand();makeQR()
+ resetLink();secret=rand().slice(0,8)+rand();room=rand();lockedIn=starting=false;cubeUI();broadcast()
 }
 let idleDraw=-1
 function tick(){
@@ -637,7 +658,7 @@ function tick(){
  quality=.75;slowTicks=0;resize()
  }
  }
- if(!location.search.includes('clean')){
+ if(location.search.includes('debug')){
  const stale=t-seen>.6
  rect(56,619,288,20,navy)
  txt((stale?'ПАУЗА '+Math.round((t-seen)*1000)+' мс':(via||'СВЯЗЬ')+'   RTT '+(rtt||'…')+' мс')+'   /   '+(fps||'…')+' FPS',200,633,10,stale?gold:white,false)
@@ -646,37 +667,113 @@ function tick(){
  if(finish){
  panel(41,210,318,165,18,navy);txt('ИТОГ РАУНДА',200,241,16)
  big(s.pts+' ОЧК.',200,321,87,white,276);txt('БРОСКОВ   /   '+s.n,200,352,16)
- if(host&&!location.search.includes('clean')){
+ if(host&&location.search.includes('debug')){
  rect(15,382,370,60,navy)
  txt(via+'   /   RTT '+median(pings)+' мс   /   '+fps+' FPS',200,406,15,white,false)
  txt('ПРИЁМ → ОТРИСОВКА   '+median(renderMs)+' мс',200,428,14,gold,false)
  }
  if(host&&t-finish>3.5)lobby()
- if(!host&&t-finish>2){
- finish=0;menu.hidden=false;$('headline').innerHTML=s.pts+'<br><em>ОЧК.</em>'
- desc.textContent=solo?'Бросков за раунд — '+s.n:'Для новой игры сканируй новый QR-код'
- go.hidden=phone;go.textContent='Ещё раз'
- }
+ 
  }
  requestAnimationFrame(tick)
 }
 $('wide').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen?.()
-$('card').hidden=$('tools').hidden=!host
-go.hidden=host;go.disabled=phone
-if(solo)desc.innerHTML='Тяни мяч вниз до совмещения<br>жёлтой метки с кольцом и отпускай.'
-if(phone){go.textContent='Подключение…';desc.textContent='Телефон — твой геймпад. Смотри на куб.'}
-go.onclick=()=>{
- if(solo)return begin()
- attempt=now();wait=attempt;go.disabled=true;go.textContent='Кто первый?';send({type:'join'})
-}
-if(!phone)tick()
+$('card').hidden=!presenter;$('tools').hidden=!host
+go.hidden=true
+$('renew').onclick=kick
+go.onclick=startCube
+document.addEventListener?.('keydown',e=>{
+ if(!host||active||finish||e.repeat)return
+ if(e.code==='Space'||e.code==='Enter'){e.preventDefault();startCube()}
+})
+if(host)tick()
+if(phone){desc.textContent='Подключаем геймпад…';if(!location.search.includes('v=11')){rejected=true;desc.textContent='Код устарел. Попроси новый у ведущего.'}}
+if(presenter){$('headline').innerHTML='КОД<br><em>ИГРОКА</em>';desc.textContent='Ждём подключения куба.'}
+if(invalid)desc.textContent='Для подключения отсканируй новый QR-код у ведущего.'
 const brokers=['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt','wss://mqtt.eclipseprojects.io:443/mqtt']
 let broker=0,base='',topic='',peer='',heartbeat=0
-function makeQR(){
- if(!ready||!window.qrcode)return
- let q=qrcode(0,'M'),url=location.origin+location.pathname+'?v=10#'+broker+base+room+secret
- q.addData(url);q.make();qr.innerHTML=q.createSvgTag({cellSize:6,margin:24,scalable:true})
+let broadcasterKey,board='',lastBroadcast=-100,liveCode='',lastSignal=-1,highest=0
+let reserved=false,seatTime=0,lastSeat=-100,lockedIn=false,starting=false,launchAt=0
+const encoder=new TextEncoder()
+async function digest(s){
+ const hash=await crypto.subtle.digest('SHA-256',encoder.encode(s))
+ return Array.from(new Uint8Array(hash),v=>v.toString(16).padStart(2,'0')).join('').slice(0,32)
 }
+async function configureStage(){
+ const id=host?await digest(pair[2]):pair[2]
+ board='parma59/stage/'+await digest(id)
+ broadcasterKey=await crypto.subtle.importKey('raw',Uint8Array.from(id.match(/../g),v=>parseInt(v,16)),'AES-GCM',false,['encrypt','decrypt'])
+}
+function stageState(){return finish?'finish':active?'live':owner?'held':'open'}
+async function broadcast(){
+ if(!host||!board||!ready)return
+ const state=stageState(),stamp=Date.now(),iv=crypto.getRandomValues(new Uint8Array(12))
+ lastBroadcast=now()
+ const data=await crypto.subtle.encrypt({name:'AES-GCM',iv},broadcasterKey,encoder.encode(JSON.stringify({state,stamp,code:state==='open'?'0'+base+room+secret:''})))
+ if(state!==stageState())return
+ const packet=btoa(String.fromCharCode(...iv,...new Uint8Array(data)))
+ for(const cl of relays)if(cl.connected)cl.publish(board,packet,{qos:0,retain:false})
+}
+async function displayCode(buf){
+ if(buf.length>900)return
+ const raw=Uint8Array.from(atob(buf.toString()),v=>v.charCodeAt(0))
+ const decoded=await crypto.subtle.decrypt({name:'AES-GCM',iv:raw.slice(0,12)},broadcasterKey,raw.slice(12))
+ const {stamp,state,code}=JSON.parse(new TextDecoder().decode(decoded))
+ if(stamp<=highest)return
+ highest=stamp;lastSignal=now();warn.hidden=true
+ if(state==='open'&&/^0[a-f0-9]{80}$/.test(code)){
+ if(liveCode!==code){liveCode=code;makeQR()}
+ desc.textContent='Покажи QR-код одному зрителю.'
+ }else{
+ liveCode='';qr.textContent=state==='live'?'Игра идёт':state==='held'?'Игрок подключён':'Раунд окончен'
+ desc.textContent=state==='held'?'Оператор может запускать игру.':'Следующий код появится автоматически.'
+ }
+}
+function makeQR(){
+ if(!presenter||!liveCode||!window.qrcode)return
+ const q=qrcode(0,'M')
+ q.addData(location.origin+location.pathname+'?v=11#'+liveCode);q.make()
+ qr.innerHTML=q.createSvgTag({cellSize:6,margin:24,scalable:true})
+}
+function cubeUI(){
+ if(!host)return
+ go.hidden=!owner;go.disabled=!ready||!lockedIn;go.textContent='Начать игру'
+ desc.textContent=owner?(lockedIn?'Игрок подключён':'Подключаем геймпад…'):'Ждём игрока • 30 секунд на броски'
+ $('renew').textContent=owner?'Сбросить игрока':'Обновить код'
+}
+function kick(){
+ if(!host||active||finish)return
+ if(owner)send({type:'expired',to:owner})
+ lobby()
+}
+function startCube(){
+ if(!host||!owner||!lockedIn||!ready||active||finish||now()-seatTime>4)return
+ begin();starting=true;launchAt=now();broadcast()
+ send({type:'ok',to:owner});offer().catch(()=>{})
+}
+function claim(){
+ if(!phone||active||rejected)return
+ reserved=true;confirmed=true;wait=0;lastSeat=now()
+ go.hidden=true;warn.hidden=true
+ desc.textContent='Геймпад подключён. Жди старта на кубе.'
+ send({type:'seat',to:peer})
+}
+function stageClock(){
+ const t=now()
+ if(presenter&&lastSignal>=0&&t-lastSignal>5){
+ liveCode='';qr.textContent='Ждём куб…';desc.textContent='Проверяем связь с кубом.';lastSignal=-1
+ }
+ if(host){
+ if(ready&&t-lastBroadcast>1.3)broadcast()
+ if(owner&&!active&&!finish&&t-seatTime>7)kick()
+ if(starting&&active&&t-launchAt>.5){launchAt=t;send({type:'ok',to:owner})}
+ }
+ if(phone&&reserved&&!active&&!rejected){
+ if(t-lastSeat>1){lastSeat=t;send({type:'seat',to:peer})}
+ if(t-seen>9)decline()
+ }
+}
+
 const relays=new Set(),recent=new Set()
 let mid=0,confirmed=false,lastCheck=-100,rejected=false,attempt=0
 function checkLink(){
@@ -685,13 +782,13 @@ function checkLink(){
  send({type:'check',stamp:lastCheck})
 }
 function decline(){
- rejected=true;wait=0;go.hidden=true
- desc.textContent='Раунд занят. Дождись нового QR-кода на кубе.'
+ confirmed=false;reserved=false;rejected=true;wait=0;go.hidden=true
+ warn.hidden=true;desc.textContent='Код уже использован. Попроси новый у ведущего.'
  for(const cl of relays)cl.end?.(true)
 }
 function send(data){
  if(!ready)return
- const payload=JSON.stringify({...data,room,me,mid:++mid})
+ const payload=JSON.stringify({...data,room:data.type==='busy'?'':room,me,mid:++mid})
  for(const cl of relays){
  if(!cl.connected)continue
  if(data.type==='aim'&&cl.stream?.socket?.bufferedAmount>4096)continue
@@ -715,22 +812,31 @@ function receive(buf,fast=false,route=0){
  if(m.type==='rtc'){signalQueue=signalQueue.then(()=>accept(m)).catch(()=>{});return}
  if(host){
  if(m.type==='join'){
- if(m.room!==room||finish||owner&&owner!==m.me){send({type:'busy',to:m.me});return}
- const first=!owner
- if(first){owner=m.me;begin()}
- send({type:'ok',to:owner})
- if(first)offer().catch(()=>{})
+ if(!/^[a-f0-9]{24}$/.test(m.me))return
+ if(m.room!==room||finish||active||owner&&owner!==m.me){send({type:'busy',to:m.me});return}
+ if(!owner){owner=m.me;seatTime=now();cubeUI();broadcast()}
+ send({type:'held',to:owner});return
+ }
+ if(m.me!==owner||m.room!==room)return
+ if(m.type==='seat'){
+ if(active){send({type:'ok',to:owner});return}
+ if(!finish){seatTime=now();lockedIn=true;cubeUI();send({type:'seated',to:owner})}
  return
  }
- if(!active||m.me!==owner||m.room!==room)return
+ if(!active)return
+ if(m.type==='pong'||m.type==='aim'||m.type==='fire')starting=false
  input(m,fast,route)
  }else if(m.to===me){
- if(m.type==='busy'&&!active){decline();return}
- if(m.type==='available'&&m.room===room&&!active&&!rejected&&!wait){
- confirmed=true;go.disabled=false;go.textContent='Играть';warn.hidden=true
- desc.innerHTML='Смотри на куб. Проведи пальцем вниз<br>в любом месте экрана и отпусти.'
+ if(m.type==='busy'&&!active&&!reserved){decline();return}
+ if(m.room!==room||rejected)return
+ if(m.type==='available'&&!active&&!wait&&!reserved){
+ confirmed=true;warn.hidden=true;attempt=wait=now()
+ send({type:'join'})
  }
- if(m.type==='ok'&&wait&&m.room===room){peer=m.me;begin()}
+ if(m.type==='held'&&!active&&!reserved){peer=m.me;seen=now();claim()}
+ if(m.type==='seated'&&reserved&&m.me===peer)seen=now()
+ if(m.type==='expired'&&!active){decline();return}
+ if(m.type==='ok'&&reserved&&!active&&m.me===peer){reserved=false;begin()}
  if(active&&m.me===peer&&m.room===room&&m.num>lastStatus){
  if(m.type==='end'){stopPad();return}
  if(m.type!=='alive')return
@@ -743,6 +849,7 @@ function receive(buf,fast=false,route=0){
  }
 }
 setInterval(()=>{
+ stageClock()
  if(phone&&active){
  if(pending&&now()-lastSent>.15){lastSent=now();transmit(pending,true)}
  if(drag&&now()-lastSent>.22)transmitAim(true,true)
@@ -752,30 +859,31 @@ setInterval(()=>{
  if(host&&active&&now()-heartbeat>.4){heartbeat=now();feedback()}
  if(phone&&!active&&!confirmed&&!wait&&!rejected&&now()-lastCheck>2.5)checkLink()
  if(wait&&now()-attempt>1.3&&ready){attempt=now();send({type:'join'})}
- if(wait&&now()-wait>6){wait=0;go.disabled=!ready;go.textContent='Играть';desc.textContent='Куб не ответил. Проверь QR-код и повтори.'}
+ if(wait&&now()-wait>6){wait=0;confirmed=false;desc.textContent='Ждём ответа куба…'}
 },65)
 function connect(){
  brokers.forEach((url,index)=>{
  const cl=mqtt.connect(url,{clientId:'pb'+rand().slice(0,18),reconnectPeriod:1800,connectTimeout:5000,queueQoSZero:false,keepalive:20})
  cl.on('error',()=>{})
- cl.on('connect',()=>cl.subscribe(topic+(host?'in':'out/'+me),(err,grants)=>{
+ cl.on('connect',()=>cl.subscribe(presenter?board:topic+(host?'in':'out/'+me),(err,grants)=>{
  if(err||!grants?.length||grants[0].qos===128)return
  if(rejected){cl.end?.(true);return}
  relays.add(cl);ready=true;warn.hidden=true
- if(host)makeQR()
- else if(!wait&&!active&&!rejected){if(!confirmed){go.textContent='Проверяем связь…';checkLink()}else go.disabled=false}
+ if(host){cubeUI();broadcast()}
+ else if(presenter)return
+ else if(!wait&&!active&&!rejected){if(!confirmed)checkLink()}
  else if(wait)send({type:'join'})
  }))
- cl.on('message',(t,b)=>receive(b,false,index+1))
+ cl.on('message',(t,b)=>presenter?displayCode(b).catch(()=>{}):receive(b,false,index+1))
  cl.on('close',()=>{
  relays.delete(cl);ready=relays.size>0
  if(ready)return
  warn.hidden=now()-fastAt<.8
  if(rejected){warn.hidden=true;return}
- if(phone){go.disabled=true;confirmed=false}else qr.textContent='Подключаем куб…'
+ if(phone&&!reserved&&!active){confirmed=false}else if(host)cubeUI();else if(presenter){liveCode='';qr.textContent='Ждём куб…'}
  })
  })
- setTimeout(()=>{if(!active&&!rejected&&(!ready||(phone&&!confirmed))){warn.hidden=false;warn.textContent='Нет связи с кубом. Проверь интернет и QR-код.'}},8500)
+ setTimeout(()=>{if(!active&&!rejected&&(!ready||(phone&&!confirmed))){warn.hidden=false;warn.textContent='Нет связи с кубом. Проверь интернет или попроси новый код.'}},8500)
 }
 function load(lib,cb){
  let urls=['https://cdn.jsdelivr.net/npm/','https://unpkg.com/']
@@ -783,11 +891,14 @@ function load(lib,cb){
  let tag=document.createElement('script');tag.src=urls.shift()+lib;tag.onload=cb;tag.onerror=next;document.head.append(tag)}
  next()
 }
-if(!solo){
- if(host){base=rand();room=rand();load('qrcode-generator@1.4.4/qrcode.js',makeQR)}
- else{let h=location.hash.slice(1);broker=Number(h[0]);base=h.slice(1,25);room=h.slice(25,49);secret=h.slice(49)}
- topic='parma59/v10/'+base+'/'
- if(/^[a-f0-9]{48}$/.test(base+room)&&brokers[broker])load('mqtt@5.10.3/dist/mqtt.min.js',connect)
- else desc.textContent='Сканируй новый QR-код'
+async function boot(){
+ if(invalid||rejected)return
+ if(host||presenter)await configureStage()
+ if(host){base=rand();room=rand();cubeUI()}
+ if(presenter)load('qrcode-generator@1.4.4/qrcode.js',makeQR)
+ if(phone){let h=location.hash.slice(1);base=h.slice(1,25);room=h.slice(25,49);secret=h.slice(49)}
+ topic='parma59/v11/'+base+'/'
+ load('mqtt@5.10.3/dist/mqtt.min.js',connect)
 }
+boot().catch(()=>{desc.textContent='Не удалось подключиться. Обнови страницу.'})
 </script></html>
