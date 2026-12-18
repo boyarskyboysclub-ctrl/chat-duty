@@ -101,3 +101,5 @@ button,#modal,#info{font-family:inherit}
 #modal.level button em{border-top:1px dashed #aa7a92;padding-top:5px;margin-top:6px;line-height:1.25;color:#ffcf80}
 #modal.level button em.ready{color:#edff38}
 #modal.level button em.active{color:#7bffcd}
+#mission strong{color:#edff38}
+#modal.level button em.pending>span{color:#ff6268}

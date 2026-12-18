@@ -290,7 +290,7 @@ function preview(k){
    if(evos.has(v))return '<em class="active">✓ Уже работает · '+name+'</em>'
    const ready=recipeDone(v,k)
    const other=req.split(' + ')[pairs[v]?1-pairs[v].indexOf(k):0]
-   return '<em class="'+(ready?'ready':'pending')+'">'+(ready?'Сразу включится':'Нужен ещё навык «'+other+'»')+' · '+name+'</em><small>'+(ready?req+' → ':'')+desc+'</small>'
+   return '<em class="'+(ready?'ready':'pending')+'">'+(ready?'Сразу включится':'<span>Не хватает навыка «'+other+'»</span>')+' · '+name+'</em><small>'+(ready?req+' → ':'')+desc+'</small>'
  }).join('')
 }
 function perkCard(u){
