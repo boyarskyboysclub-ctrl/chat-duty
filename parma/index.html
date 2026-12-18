@@ -1,0 +1,278 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><title>ПАРМА • Бросок на кубе</title>
+<style>
+*{box-sizing:border-box;touch-action:none;user-select:none}body{margin:0;background:#051537;color:white;font:700 16px Arial,sans-serif;overflow:hidden}canvas,#menu{position:fixed;inset:0;width:100%;height:100%}#menu{display:flex;align-items:center;justify-content:center;gap:7vw;background:linear-gradient(110deg,#021235fa 5%,#042886d9 52%,#031745cf);padding:4vw} [hidden]{display:none!important}
+h1{font:italic 1000 min(10vw,18vh)/.87 Arial;letter-spacing:-.075em;margin:4vh 0;text-shadow:0 .06em #001640;-webkit-text-stroke:.022em}em{color:#ffcf32}small{font-size:min(2.1vw,3.8vh);letter-spacing:.13em;font-weight:900}p{font-size:clamp(16px,min(2vw,3.5vh),52px);line-height:1.26}button{border:none;background:#ffcf32;color:#04183f;font:italic 900 22px Arial;padding:16px 38px;transform:skew(-6deg);box-shadow:0 6px #ec8916;cursor:pointer}button:disabled{opacity:.55}
+#card{text-align:center;width:min(34vw,55vh)}#qr{background:white;border-radius:5%;padding:2%;aspect-ratio:1;display:grid;place-items:center;color:#0a2663}#qr svg{width:100%;height:100%}a{color:white;text-decoration:none}#tools{position:fixed;bottom:2vh;right:2vw;display:flex;gap:24px;align-items:center;font-size:14px}#tools a{cursor:pointer;opacity:.8}#alert{position:fixed;top:15%;left:50%;transform:translateX(-50%);background:#a32b25;padding:10px;text-align:center}
+@media(orientation:portrait){#menu{flex-direction:column;text-align:center;gap:2vh}h1{font-size:min(17vw,12vh);margin:3vh 0}small{font-size:4vw}#card{width:min(68vw,36vh)}p{font-size:4.5vw}#tools{left:0;justify-content:center}}
+</style>
+<canvas id="game"></canvas>
+<section id="menu"><div><small>ПАРМА &nbsp; / &nbsp; ПЕРМЬ</small><h1 id="headline">БРОСОК<br><em>НА КУБЕ</em></h1><p id="desc">30 секунд. Один игрок.<br>Сколько забьёшь?</p><button id="go" hidden>Играть</button></div><div id="card"><div id="qr">Подключаем куб…</div><p>Сканируй и жми «Играть»</p></div></section>
+<div id="tools"><a href="?solo" target="_blank">Тренировка</a><a id="wide">На весь экран</a></div><div id="alert" hidden>Восстанавливаем связь…</div>
+<script>
+const $=i=>document.getElementById(i),canvas=$('game'),c=canvas.getContext('2d'),menu=$('menu'),go=$('go'),desc=$('desc'),qr=$('qr'),warn=$('alert')
+const solo=location.search.includes('solo')||location.protocol==='file:',phone=!!location.hash&&!solo,host=!solo&&!phone
+const now=()=>performance.now()/1000,rand=()=>Array.from(crypto.getRandomValues(new Uint8Array(12)),v=>v.toString(16).padStart(2,'0')).join('')
+let scale,ox,oy,bg,active=false,finish=0,drag=null,start=0,last=0,client,ready=false,owner='',room='',me=rand(),seen=0,wait=0,remote=0,serial=0,round=0
+const gold='#ffcf32',navy='#041535',blue='#0052dd',white='#ffffff',orange='#ff6817'
+function fresh(){return {x:200,y:463,r:42,p:0,dx:0,dy:0,t:0,n:0,pts:0,left:30,bx:200,by:460,flash:0,msg:0,id:0}}
+let s=fresh()
+function rect(x,y,w,h,f){c.fillStyle=f;c.fillRect(x,y,w,h)}
+function oval(x,y,r,h,f,stroke,w=3){c.beginPath();c.ellipse(x,y,r,h,0,0,7);if(f){c.fillStyle=f;c.fill()}if(stroke){c.lineWidth=w;c.strokeStyle=stroke;c.stroke()}}
+function dot(x,y,r,f,st,w){oval(x,y,r,r,f,st,w)}
+function path(a,f,st,w=3){c.beginPath();c.moveTo(a[0],a[1]);for(let i=2;i<a.length;i+=2)c.lineTo(a[i],a[i+1]);if(f){c.closePath();c.fillStyle=f;c.fill()}if(st){c.strokeStyle=st;c.lineWidth=w;c.stroke()}}
+function line(x,y,u,v,w,f){path([x,y,u,v],null,f,w)}
+function txt(a,x,y,h,f=white,it=true){c.fillStyle=f;c.font=(it?'italic ':'')+'900 '+h+'px Arial';c.textAlign='center';c.fillText(a,x,y)}
+function resize(){
+ let d=Math.min(devicePixelRatio,2),W=innerWidth,H=innerHeight;canvas.width=W*d;canvas.height=H*d
+ scale=Math.min(W/386,H/640);ox=W/2-200*scale;oy=H/2-320*scale
+ c.setTransform(d*scale,0,0,d*scale,d*ox,d*oy);c.lineJoin=c.lineCap='round'
+ let a=-ox/scale,b=400-a,z=-oy/scale,g=c.createLinearGradient(0,z,0,374)
+ g.addColorStop(0,'#020a27');g.addColorStop(.52,'#103fc1');g.addColorStop(1,'#0a1d58')
+ rect(a,z,b-a,650-2*z,g)
+ for(let i=-9;i<=9;i++){
+ let x=200+i*145
+ path([x-33,84,x+33,84,x+165,340,x-165,340],'#a0eaff16')
+ c.shadowBlur=14;c.shadowColor='#65dfff'
+ for(let j=-4;j<=4;j++)rect(x+j*9,80,7,5,'#c7ffff')
+ c.shadowBlur=0
+ }
+ let seed=127,R=()=>((seed=seed*16807%2147483647)/2147483647)
+ for(let j=0;j<14;j++){
+ let y=218+j*10
+ rect(a,y,b-a,11,'#081a51')
+ for(let x=a;x<b;x+=10){
+ let v=y+R()*7;dot(x,v,3,'#4466a9');rect(x-4,v+3,8,7,[blue,'#17337c','#0960e6',white,gold][Math.floor(R()**2*5)])
+ if(R()>.93)dot(x,v-5,1.4,white)
+ }}
+ rect(a,273,b-a,21,'#143b94');rect(a,343,b-a,32,blue)
+ for(let i=-9;i<10;i++){txt('ПАРМА   ///   ПЕРМЬ',200+i*156,365,14);txt('59    ◆    ВПЕРЁД, ПАРМА!',200+i*156,288,10,gold)}
+ rect(a,374,b-a,4,white)
+ rect(a,378,b-a,400-z,'#ed9847')
+ for(let i=-55;i<55;i++){let x=i*15;path([200+x,378,215+x,378,320+x*8,730,200+x*8,730],i%2?'#ffcd79':'#f6b55e')}
+ for(let y=382;y<700;y+=(y-340)*.28)rect(a,y,b-a,1,'#af55254a')
+ path([123,378,277,378,357,477,43,477],'#0060e8',white,3)
+ oval(200,477,157,31,null,white,3);oval(200,390,103,16,null,white,2)
+ oval(200,393,420,150,null,white,4)
+ let shade=c.createLinearGradient(0,480,0,655);shade.addColorStop(0,'#03103400');shade.addColorStop(1,navy);rect(a,480,b-a,300-z,shade)
+ rect(190,178,20,208,navy);rect(180,302,40,89,blue);txt('59',200,350,21)
+ rect(108,105,184,111,'#52b9ff9c');rect(108,208,184,9,navy)
+ path([108,212,108,105,292,105,292,212,108,212],null,white,5)
+ path([162,195,162,145,238,145,238,195],null,white,4)
+ txt('ПАРМА',200,130,16)
+ bg=document.createElement('canvas');bg.width=canvas.width;bg.height=canvas.height;bg.getContext('2d').drawImage(canvas,0,0)
+}
+onresize=resize;resize()
+function ball(x,y,r,t){
+ c.save();c.translate(x,y);c.scale(r/40,r/40);c.rotate(t)
+ dot(0,0,40,'#bd320b',navy,3);dot(-2,-4,36,orange);oval(-11,-15,21,15,'#ff9944')
+ for(let j=0;j<2;j++){line(-39,0,39,0,3,navy);c.rotate(Math.PI/2)}
+ for(let j of [-1,1]){c.beginPath();c.moveTo(-29,j*27);c.quadraticCurveTo(0,j*4,29,j*27);c.stroke()}
+ c.restore()
+}
+function bear(x,y){
+ c.save();c.translate(x,y)
+ let fur='#ae5b31',light='#ffbd71'
+ for(let i of [-1,1]){
+ c.save();c.scale(i,1)
+ line(19,81,31,135,25,navy);line(19,81,31,135,18,fur);line(28,139,46,139,21,navy);line(28,137,46,137,14,white)
+ line(29,34,57,9,28,navy);line(57,9,64,-34,27,navy);line(29,34,57,9,20,fur);line(57,9,64,-34,19,fur)
+ line(62,-20,63,-29,22,gold);dot(65,-47,19,fur,navy,4)
+ for(let k=-1;k<=1;k++)dot(65+k*12,-62+Math.abs(k)*4,6,light,navy,2)
+ oval(65,-45,10,8,'#632d23')
+ dot(30,-26,14,fur,navy,4);dot(30,-26,7,light)
+ c.restore()
+ }
+ path([-32,57,32,57,41,108,5,108,0,95,-5,108,-41,108],navy,navy)
+ path([-25,14,-38,30,-32,78,32,78,38,30,25,14],blue,navy,4)
+ line(-30,71,30,71,5,gold);txt('59',0,64,28)
+ path([-37,-15,-19,-35,19,-35,37,-15,39,10,19,30,-19,30,-39,10],fur,navy,4)
+ for(let i of [-1,1]){oval(i*15,-2,9,10,white);dot(i*12,-1,5,navy);line(i*5,-8,i*24,-15,6,navy)}
+ oval(0,14,23,14,light);oval(0,8,11,7,navy);line(-7,21,7,21,3,navy)
+ path([-36,-16,-36,-27,36,-27,36,-16],gold,navy,2);c.restore()
+}
+function defended(){return s.n>=(s.p>=2?3:2)}
+function traj(t){
+ let depth= (s.dy-104)*1.8
+ return [200+s.dx*t*1.6,463-268*t-(410+depth)*t*(1-t)-depth*t,42-25*Math.min(1,t)]
+}
+function draw(){
+ c.save();c.resetTransform();c.drawImage(bg,0,0);c.restore()
+ let bounce=s.msg===1?Math.sin(s.flash*28)*s.flash*13:0
+ for(let i=0;i<9;i++)for(let j of [-1,1])line(158+i*10.5,195,176+Math.max(0,Math.min(8,i+j*2))*6+bounce,246,1.7,white)
+ oval(200+bounce,246,24,4,null,white,2);oval(200,195,43,8,null,'#a32a0f',6)
+ if(defended())oval(s.bx,465,52,10,'#00195065')
+ if(s.p===1){
+ for(let i=1;i<=16;i++){let [x,y]=traj(i/17);dot(x,y,4.8-i*.13,white,navy,1)}
+ let [x,y]=traj(1);oval(x,y,12,6,null,gold,4)
+ }
+ if(s.p>=2&&s.t>.53&&s.msg!==3)ball(s.x,s.y,s.r,s.t*7)
+ if(s.msg!==1||s.y<227)path([157,195,168,201,200,204,232,201,243,195],null,orange,6)
+ if(defended())bear(s.bx,s.by)
+ if(s.p<2||s.t<=.53||s.msg===3){
+ if(!s.p)dot(200,463,49+3*Math.sin(now()*5),'#ffffff65')
+ ball(s.x,s.y,s.r,s.t*7)
+ }
+ path([20,13,380,13,368,66,8,66],navy);path([143,13,270,13,258,66,131,66],blue)
+ txt('ПАРМА',200,47,24);txt('ОЧКИ',78,30,11);txt(String(s.pts).padStart(2,'0'),78,58,27,gold)
+ txt('СЕКУНДЫ',320,30,11);txt(Math.ceil(s.left),320,58,27,s.left<=5?'#ff8752':white)
+ if(s.flash>0){c.save();c.translate(200,300);c.rotate(-.07);rect(-83,-32,166,51,navy);txt(['','+2','МИМО','БЛОК!'][s.msg],0,8,35,gold);c.restore()}
+ if(!s.p&&!host){line(200,520,200,556,4,white);line(190,546,200,556,4,white);line(210,546,200,556,4,white)}
+ txt(host?'БРОСКОВ   /   '+s.n:s.p===1?'ОТПУСКАЙ!':s.p>=2?'ПАРМА   /   59':'ТЯНИ МЯЧ ВНИЗ',200,590,21)
+ txt(defended()?'БЕРЕГИСЬ МЕДВЕДЯ!':'ПЕРВЫЕ ДВА БРОСКА БЕЗ ЗАЩИТЫ',200,613,12,gold)
+}
+
+function resetBall(){Object.assign(s,{x:200,y:463,r:42,p:0,t:0,dx:0,dy:0});drag=null}
+canvas.onpointerdown=e=>{
+ if(!active||host||s.p||!s.left||Math.hypot((e.clientX-ox)/scale-200,(e.clientY-oy)/scale-463)>70)return
+ drag=e;s.p=1;canvas.setPointerCapture(e.pointerId)
+}
+canvas.onpointermove=e=>{
+ if(!drag||drag.pointerId!==e.pointerId)return
+ s.dx=Math.max(-90,Math.min(90,(drag.clientX-e.clientX)/scale));s.dy=Math.max(0,Math.min(146,(e.clientY-drag.clientY)/scale))
+ s.x=200-s.dx*.65;s.y=463+s.dy*.7
+}
+canvas.onpointerup=e=>{
+ if(!drag||drag.pointerId!==e.pointerId)return
+ canvas.onpointermove(e);drag=null
+ if(s.dy<24)return resetBall()
+ s.p=2;s.n++;s.msg=s.flash=0;s.x=200;s.y=463
+}
+canvas.onpointercancel=()=>{if(drag)resetBall()}
+function verdict(m){s.p=3;s.msg=m;s.flash=.75;if(m===1)s.pts+=2}
+function step(dt,time){
+ s.flash=Math.max(0,s.flash-dt)
+ s.bx=200+83*Math.sin(time*2.35);s.by=350-130*Math.max(0,Math.sin(time*3.65))**2
+ if(s.p<2)return
+ s.t+=dt/1.12
+ if(s.p===2){
+ ;[s.x,s.y,s.r]=traj(s.t)
+ if(s.n>=3&&s.t>=.45&&s.t<.54){
+ let x=Math.abs(s.x-s.bx),y=s.y-s.by
+ if((x<56&&y>=-49&&y<120)||(Math.abs(x-64)<37&&y>=-83&&y<39)){s.hit=s.t;s.hx=s.x;s.hy=s.y;verdict(3);return}
+ }
+ if(s.t>=1)verdict(Math.abs(s.dx)<=16&&Math.abs(s.dy-104)<=14?1:2)
+ }else if(s.msg===3){
+ let u=s.t-s.hit;s.x=s.hx+(s.hx<200?-1:1)*260*u;s.y=s.hy-80*u+980*u*u;s.r=29+50*u
+ if(u>.64)resetBall()
+ }else{
+ let u=s.t-1
+ if(s.msg===1){s.x+=(200-s.x)*.12;s.y=195+260*u+700*u*u}
+ else{s.y=195-(s.dy-104)*1.8-100*u+1080*u*u;s.x+=(s.dx<0?-1:1)*dt*100}
+ if(u>.56)resetBall()
+ }
+}
+function begin(){
+ menu.hidden=$('tools').hidden=true;active=true;finish=0;s=fresh();start=last=seen=now();serial=0;wait=0;drag=null
+}
+function done(){
+ active=false;finish=now();drag=null
+ if(phone)send({type:'over',state:s})
+}
+function lobby(){
+ finish=0;owner='';remote=0;s=fresh();menu.hidden=$('tools').hidden=false
+ room=rand();makeQR()
+}
+function tick(){
+ let t=now()
+ if(active&&!host){
+ s.left=Math.max(0,30-t+start)
+ if(!s.left&&drag)resetBall()
+ let dt=Math.min(.3,t-last);last=t
+ while(dt>0){let sub=Math.min(dt,.008);step(sub,t-start-dt);dt-=sub}
+ if(!s.left&&!s.p&&t-start>30.45)done()
+ }
+ if(host&&active&&(t-seen>6||t-start>34))done()
+ draw()
+ if(finish){
+ rect(-100,217,600,158,'#051537f5');txt('ИТОГ РАУНДА',200,253,20)
+ txt(s.pts+' ОЧК.',200,319,60,gold);txt('БРОСКОВ   /   '+s.n,200,352,16)
+ if(host&&t-finish>3.5)lobby()
+ if(!host&&t-finish>2){
+ finish=0;menu.hidden=false;$('headline').innerHTML=s.pts+'<br><em>ОЧК.</em>'
+ desc.textContent=solo?'Бросков за раунд — '+s.n:'Для новой игры сканируй новый QR-код'
+ go.hidden=phone;go.textContent='Ещё раз'
+ }
+ }
+ requestAnimationFrame(tick)
+}
+$('wide').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen?.()
+$('card').hidden=$('tools').hidden=!host
+go.hidden=host;go.disabled=phone
+if(!host)desc.innerHTML='Тяни мяч вниз до совмещения<br>жёлтой метки с кольцом и отпускай.'
+if(phone)go.textContent='Подключение…'
+go.onclick=()=>{
+ if(solo)return begin()
+ wait=now();go.disabled=true;go.textContent='Кто первый?';send({type:'join'})
+}
+tick()
+const brokers=['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt']
+let broker=0,base='',topic='',peer='',heartbeat=0
+function makeQR(){
+ if(!ready||!window.qrcode)return
+ let q=qrcode(0,'M'),url=location.origin+location.pathname+'#'+broker+base+room
+ q.addData(url);q.make();qr.innerHTML=q.createSvgTag({cellSize:6,margin:24,scalable:true})
+}
+function send(data){
+ if(ready&&client.connected)client.publish(topic+(host?'out':'in'),JSON.stringify({...data,room,me}),{qos:0,retain:false})
+}
+function receive(buf){
+ if(buf.length>1500)return
+ let m;try{m=JSON.parse(buf.toString())}catch{return}
+ if(!m||typeof m.me!=='string')return
+ if(host){
+ if(m.type==='join'){
+ if(m.room!==room||finish||owner&&owner!==m.me){send({type:'busy',to:m.me});return}
+ if(!owner){owner=m.me;begin()}
+ send({type:'ok',to:owner});return
+ }
+ if(!active||m.me!==owner||m.room!==room||!['frame','over'].includes(m.type))return
+ let f=m.state;if(!f||!Object.keys(fresh()).every(k=>Number.isFinite(f[k])&&Math.abs(f[k])<1e7)||f.r<0||f.id<remote)return
+ seen=now();remote=f.id;s=f
+ if(m.type==='over')done()
+ }else if(m.to===me){
+ if(m.type==='busy'&&wait){wait=0;go.hidden=true;desc.textContent='Раунд занят. Дождись нового QR-кода на кубе.'}
+ if(m.type==='ok'&&wait&&m.room===room){begin();send({type:'frame',state:s})}
+ if(m.type==='alive'&&active){seen=now();warn.hidden=true}
+ }
+}
+setInterval(()=>{
+ if(phone&&active){
+ s.id=++serial;send({type:'frame',state:s})
+ if(now()-seen>4)warn.hidden=false
+ if(now()-seen>9){active=false;warn.hidden=true;menu.hidden=true;location.reload()}
+ }
+ if(host&&active&&now()-heartbeat>1){heartbeat=now();send({type:'alive',to:owner})}
+ if(wait&&now()-wait>6){wait=0;go.disabled=!ready;go.textContent='Играть';desc.textContent='Куб не ответил. Проверь QR-код и повтори.'}
+},65)
+function connect(){
+ const cl=mqtt.connect(brokers[broker],{clientId:'pb'+rand().slice(0,18),reconnectPeriod:1800,connectTimeout:6000,queueQoSZero:false,keepalive:20})
+ client=cl
+ cl.on('error',()=>{})
+ cl.on('connect',()=>cl.subscribe(topic+(host?'in':'out'),(err,grants)=>{
+ if(err||!grants?.length||grants[0].qos===128||cl!==client)return
+ ready=true;warn.hidden=true
+ if(host)makeQR()
+ else if(!wait&&!active){go.disabled=false;go.textContent='Играть'}
+ }))
+ cl.on('message',(t,b)=>{if(cl===client)receive(b)})
+ cl.on('close',()=>{if(cl===client){ready=false;warn.hidden=false;if(phone)go.disabled=true;else qr.textContent='Подключаем куб…'}})
+ setTimeout(()=>{
+ if(ready||cl!==client)return
+ if(host&&!active&&!broker){cl.end(true);broker=1;connect()}
+ else{warn.hidden=false;warn.textContent='Нет связи. Проверь сеть или открой тренировку.'}
+ },8500)
+}
+function load(lib,cb){
+ let urls=['https://cdn.jsdelivr.net/npm/','https://unpkg.com/']
+ function next(){if(!urls.length){warn.hidden=false;warn.textContent='Не удалось загрузить игру. Обнови страницу.';return}
+ let tag=document.createElement('script');tag.src=urls.shift()+lib;tag.onload=cb;tag.onerror=next;document.head.append(tag)}
+ next()
+}
+if(!solo){
+ if(host){base=rand();room=rand();load('qrcode-generator@1.4.4/qrcode.js',makeQR)}
+ else{let h=location.hash.slice(1);broker=Number(h[0]);base=h.slice(1,25);room=h.slice(25)}
+ topic='parma59/v1/'+base+'/'
+ if(/^[a-f0-9]{48}$/.test(base+room)&&brokers[broker])load('mqtt@5.10.3/dist/mqtt.min.js',connect)
+ else desc.textContent='Сканируй новый QR-код'
+}
+</script></html>
