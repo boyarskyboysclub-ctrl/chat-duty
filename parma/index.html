@@ -1,5 +1,5 @@
 <!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><title>ПАРМА • Бросок на кубе</title>
-<link rel="preload" as="image" href="art/menny.webp"><link rel="preload" as="image" href="art/gear.webp"><link rel="preload" as="image" href="art/arena.webp"><style>@font-face{font-family:Damn;src:url(art/damn.ttf) format("truetype");font-display:swap}
+<style>@font-face{font-family:Damn;src:url(art/damn.ttf) format("truetype");font-display:swap}
 @font-face{font-family:Squares;src:url(art/squares.woff2) format("woff2");font-weight:900;font-display:swap}
 :root{--ink:#17274d;--sky:#425995;--orange:#f66821;--paper:#f0efed}
 *{box-sizing:border-box;touch-action:none;user-select:none}body{margin:0;background:var(--ink);color:white;font:900 16px Squares,Arial,sans-serif;overflow:hidden}
@@ -30,10 +30,21 @@ small{font-size:2.3vw}.crest{width:9vw}h1{font-size:min(23vw,16vh);margin:2vh 0}
 button{position:fixed;top:61%;left:10%;width:80%;font-size:min(5vw,3.6vh);padding:2vh 2vw}
 #tools{justify-content:center;right:0;width:100%;color:white;font-size:1.5vh}
 #streak{clip-path:polygon(0 38%,99% 25%,0 42%,0 44%,99% 25%,0 45%)}
-}</style>
+}
+#pad{position:fixed;inset:0;background:radial-gradient(ellipse at 50% 46%,#385ba1,#192f64 55%,#0a1533);text-align:center;overflow:hidden;-webkit-touch-callout:none}
+#pad>*{pointer-events:none}
+#pad header{margin-top:7vh;letter-spacing:.1em;font-size:min(3.6vw,3vh)}
+#pad header img{display:block;width:min(16vw,10vh);margin:0 auto 2vh}
+#pad footer{position:absolute;bottom:7vh;width:100%;font-size:min(3.5vw,3vh)}
+#hint{font:400 min(15vw,9vh)/1 Damn,Impact,sans-serif;display:block;margin-bottom:1vh}
+#well{position:absolute;left:50%;top:44%;width:min(46vw,25vh);aspect-ratio:1;transform:translate(-50%,-50%);border-radius:50%;box-shadow:0 0 0 2px #ffffff90,0 0 0 14px #ffffff12,0 0 0 32px #ffffff09;background:#10245188}
+#knob{position:absolute;inset:6%;border-radius:50%;background:url(art/gear.webp) 97.19% 46.58% / 285% 189.3% no-repeat;filter:drop-shadow(0 10px 8px #0006)}
+#pad[data-locked="1"] #knob{opacity:.26;transition:opacity .15s}
+@media(orientation:landscape){#pad header{position:absolute;left:7%;top:30%}#pad footer{width:32%;right:2%;bottom:42%}#well{width:35vh}}
+</style>
 <canvas id="game"></canvas>
 <section id="menu"><div id="streak"></div><div id="hero" aria-hidden="true"></div><div id="copy"><small><img class="crest" src="art/crest.png" alt="Бетсити Парма">БЕТСИТИ ПАРМА<br>ПЕРМЬ</small><h1 id="headline">БРОСОК<br><em>НА КУБЕ</em></h1><p id="desc">30 секунд на площадке.<br>Сколько забьёшь Менни?</p><button id="go" hidden>Играть</button></div><div id="card"><div id="qr">Подключаем куб…</div><p>Сканируй и жми «Играть»</p></div></section>
-<div id="tools"><a href="?solo" target="_blank">Тренировка</a><a id="wide">На весь экран</a></div><div id="alert" hidden>Восстанавливаем связь…</div>
+<div id="tools"><a href="?solo" target="_blank">Тренировка</a><a id="wide">На весь экран</a></div><section id="pad" hidden><header><img class="crest" src="art/crest.png" alt="">ПАРМА</header><div id="well"><div id="knob"></div></div><footer><span id="hint">ТЯНИ ВНИЗ</span>СМОТРИ НА КУБ</footer></section><div id="alert" hidden>Восстанавливаем связь…</div>
 <script>
 const $=i=>document.getElementById(i),canvas=$('game'),c=canvas.getContext('2d',{alpha:false,desynchronized:true}),menu=$('menu'),go=$('go'),desc=$('desc'),qr=$('qr'),warn=$('alert')
 const solo=location.search.includes('solo')||location.protocol==='file:',phone=!!location.hash&&!solo,host=!solo&&!phone
@@ -108,7 +119,7 @@ function resize(){
  }
  bg=document.createElement('canvas');bg.width=canvas.width;bg.height=canvas.height;bg.getContext('2d').drawImage(canvas,0,0)
 }
-onresize=resize;resize()
+if(!phone){onresize=resize;resize()}else canvas.hidden=true
 function ball(x,y,r,t){
  if(gear?.naturalWidth){
  c.save();c.translate(x,y);c.rotate(t);c.drawImage(gear,969,225,539,541,-r,-r,r*2,r*2);c.restore();return
@@ -175,7 +186,7 @@ function logo(x,y,w){
  path([29,19,238,19,238,141,248,154,248,167,238,182,222,220,200,248,170,276,134,298,96,274,65,247,43,219,29,181,20,167,20,153,29,141],'#fff')
  c.clip();c.drawImage(crest,0,0);c.restore()
 }
-loadArt()
+if(!phone)loadArt()
 function defended(){return s.n>=(s.p>=2?3:2)}
 let audioCtx,noise,heard=''
 function unlock(){
@@ -188,7 +199,7 @@ function unlock(){
  if(audioCtx.state==='suspended')audioCtx.resume().catch(()=>{})
  }catch{}
 }
-document.addEventListener?.('pointerdown',unlock,{passive:true})
+if(!phone)document.addEventListener?.('pointerdown',unlock,{passive:true})
 function tone(a,b,life,vol,delay=0,hiss=false){
  const ac=audioCtx;if(!ac||ac.state!=='running')return
  const t=ac.currentTime+delay,g=ac.createGain(),o=hiss?ac.createBufferSource():ac.createOscillator()
@@ -293,30 +304,31 @@ function draw(){
  txt('СЕКУНДЫ',308,24,10);big(Math.ceil(s.left),308,64,49,s.left<=5?gold:white)
  if(s.flash>0){c.save();c.globalAlpha=Math.min(1,s.flash*7);c.translate(200,510);c.rotate(-.055);let pop=1+.22*Math.sin(Math.min(1,age*6)*Math.PI);c.scale(pop,pop);panel(-84,-34,168,53,9,s.msg===1?orange:navy);big(['',s.contacts-(s.kind===4?1:0)?'+2':'ЧИСТО! +2','МИМО','БЛОК!'][s.msg],0,9,43,white,151);c.restore()}
  if(!s.p&&!host&&!s.flash){line(200,520,200,556,4,white);line(190,546,200,556,4,white);line(210,546,200,556,4,white)}
- big(host?'БРОСКОВ   /   '+s.n:s.p===1?'ОТПУСКАЙ!':s.p>=2?'ПАРМА   /   59':'ТЯНИ МЯЧ ВНИЗ',200,591,40,white,355)
+ big(s.p===1?'ОТПУСКАЙ!':s.p>=2?'БРОСКОВ   /   '+s.n:'ТЯНИ МЯЧ ВНИЗ',200,591,40,white,355)
  txt(defended()?'МЕННИ НА ЗАЩИТЕ':'ПЕРВЫЕ ДВА БРОСКА БЕЗ ЗАЩИТЫ',200,611,11,white)
 }
 
 function resetBall(){Object.assign(s,{x:200,y:463,r:42,p:0,t:0,dx:0,dy:0});drag=null}
 canvas.onpointerdown=e=>{
- if(!active||host||s.p||!s.left||Math.hypot((e.clientX-ox)/scale-200,(e.clientY-oy)/scale-463)>70)return
- drag=e;s.p=1;canvas.setPointerCapture(e.pointerId);frameOut(true)
+ if(!active||!solo||s.p||!s.left||Math.hypot((e.clientX-ox)/scale-200,(e.clientY-oy)/scale-463)>70)return
+ drag=e;s.p=1;canvas.setPointerCapture(e.pointerId)
 }
 function aim(e,emit=true){
  if(!drag||drag.pointerId!==e.pointerId)return
  s.dx=Math.max(-90,Math.min(90,(drag.clientX-e.clientX)/scale));s.dy=Math.max(0,Math.min(146,(e.clientY-drag.clientY)/scale))
  s.x=200-s.dx*.65;s.y=463+s.dy*.7
- if(emit)frameOut()
+
 }
 canvas.onpointermove=e=>aim(e)
 if('onpointerrawupdate' in window)canvas.addEventListener('pointerrawupdate',e=>aim(e),{passive:true})
 canvas.onpointerup=e=>{
  if(!drag||drag.pointerId!==e.pointerId)return
  aim(e,false);drag=null
- if(s.dy<24){resetBall();frameOut(true);return}
- s.p=2;s.n++;s.kind=s.bump=s.contacts=s.spin=s.msg=s.flash=0;s.x=200;s.y=463;frameOut(true)
- const shot=s.n,token=room
- setTimeout(()=>{if(active&&phone&&room===token&&s.n===shot&&s.p===2)frameOut(true)},24)
+ if(s.dy<24)return resetBall()
+ shoot()
+}
+function shoot(){
+ s.p=2;s.n++;s.kind=s.bump=s.contacts=s.spin=s.msg=s.flash=0;s.x=200;s.y=463
 }
 canvas.onpointercancel=()=>{if(drag)resetBall()}
 function verdict(m){
@@ -382,12 +394,10 @@ function step(dt,time){
 let secret=rand().slice(0,8)+rand(),pc=null,dc=null,fastAt=-Infinity,ack=-Infinity
 let shotAt=null,renderMs=[],pings=[],urgentRace=false
 const median=a=>a.length?[...a].sort((a,b)=>a-b)[Math.floor(a.length/2)]:'…'
-let applied=-1,simulated=0,contactSent=-1
-let snapshot=null,offset=Infinity,playhead=0,painted=0,lastSent=-1,phase=-1,lag=.05,probe=0
 function resetLink(){
- shotAt=null;renderMs=[];pings=[];urgentRace=false;applied=contactSent=-1;simulated=0;pendingICE=[];prevAim=null;rtt=0;via='';samples=0;since=now();fps=0;signalQueue=Promise.resolve()
+ shotAt=null;renderMs=[];pings=[];urgentRace=false;pendingICE=[];rtt=0;via='';samples=0;since=now();fps=0;signalQueue=Promise.resolve()
  const old=pc;pc=dc=null;old?.close()
- fastAt=ack=-Infinity;snapshot=null;offset=Infinity;playhead=painted=0;lastSent=-1;phase=-1;lag=.05;probe=0
+ fastAt=-Infinity;lastSent=-1;probe=gesture=closed=lastStatus=statusId=remote=0;pending=null;announced=false
 }
 async function signalKey(){
  return crypto.subtle.importKey('raw',Uint8Array.from(secret.match(/../g),h=>parseInt(h,16)),'AES-GCM',false,['encrypt','decrypt'])
@@ -436,7 +446,7 @@ async function accept(m){
 function wire(ch,p){
  if(p!==pc)return
  dc=ch
- ch.onopen=()=>{if(p===pc&&active){if(host)direct({type:'alive',to:owner,stamp:now()});else frameOut(true)}}
+ ch.onopen=()=>{if(p===pc&&active){if(host)feedback();else direct({type:'pong',echo:0})}}
  ch.onmessage=e=>{if(p===pc&&active)receive(e.data,true)}
  ch.onclose=()=>{if(ch===dc){dc=null;fastAt=-Infinity}}
  ch.onerror=()=>{}
@@ -445,91 +455,105 @@ function direct(data){
  if(dc?.readyState!=='open'||dc.bufferedAmount>4096)return false
  try{dc.send(JSON.stringify({...data,room,me}));return true}catch{return false}
 }
-function frameOut(force=false){
- if(!phone||!active)return
- const t=now(),fast=t-fastAt<.8
- if(!force&&contactSent===s.contacts&&phase===s.p&&t-lastSent<(fast?(s.p===1?.007:.065):(s.p===1?.019:.17)))return
- contactSent=s.contacts;phase=s.p;lastSent=t;s.id=++serial
- const launch=s.p===2&&s.t===0
- const packet={type:'frame',elapsed:last-start,echo:ack}
- if(s.p===1||launch){
- packet.a=[s.id,s.p,s.n,s.pts,s.dx,s.dy,s.residue,s.msg,s.flash,s.contacts]
- }else packet.state=s
- const sent=direct(packet)
- if(!sent||!fast||launch||(urgentRace&&s.p===1))send(packet)
+let lastSent=-1,probe=0,gesture=0,closed=0,pending=null,busy=false,lastStatus=0,statusId=0
+let aimTimer=null,inputX=0,inputY=0,lastAim=0,announced=false
+const pad=$('pad'),knob=$('knob'),hint=$('hint')
+function transmit(m,race=false){
+ const sent=direct(m)
+ if(!sent||race||now()-fastAt>.8)send(m)
 }
-function advance(t){
- if(!snapshot)return
- const dt=Math.max(0,Math.min(.1,t-painted));painted=t
- const target=Math.min(snapshot.elapsed+.5,t-offset)
- playhead=Math.max(playhead,target)
- const old=s
- if(applied!==snapshot.state.id||snapshot.state.p===1){
- s={...snapshot.state};applied=s.id;simulated=snapshot.elapsed
+function transmitAim(force=false){
+ if(!active||!drag||!phone)return
+ const t=now()
+ const delay=(t-fastAt<.8?.009:.024)-(t-lastSent)
+ if(!force&&delay>0){
+ if(aimTimer===null)aimTimer=setTimeout(()=>{aimTimer=null;transmitAim(true)},Math.ceil(delay*1000))
+ return
  }
- let delta=Math.min(.5,Math.max(0,playhead-simulated))
- simulated=playhead
- integrate(delta,playhead)
- s.left=Math.max(0,30-playhead)
- if(s.p===1&&old.p===1){
- if(prevAim){
- const span=snapshot.elapsed-prevAim.elapsed
- if(span>.004&&span<.16){
- const a=Math.min(1,Math.min(.045,Math.max(0,playhead-snapshot.elapsed))/span)
- const limit=(v,min,max)=>Math.min(max,Math.max(min,v))
- s.dx=limit(s.dx+limit((s.dx-prevAim.state.dx)*a,-5,5),-90,90)
- s.dy=limit(s.dy+limit((s.dy-prevAim.state.dy)*a,-8,8),0,146)
- s.x=200-s.dx*.65;s.y=463+s.dy*.7
- }}
- const k=lag<.018?1:1-Math.exp(-dt*165)
- for(const key of ['x','y','dx','dy'])s[key]=old[key]+(s[key]-old[key])*k
+ lastSent=t
+ transmit({type:'aim',g:gesture,id:++serial,x:inputX,y:inputY},urgentRace)
+}
+function padState(locked){
+ busy=locked;pad.dataset.locked=locked?'1':'0'
+ knob.style.transform=''
+ hint.textContent=locked?'ЖДИ МЯЧ':'ТЯНИ ВНИЗ'
+}
+function touchMove(e,emit=true){
+ if(!drag||drag.pointerId!==e.pointerId)return
+ const unit=Math.min(innerWidth/360,innerHeight/660)
+ inputX=Math.min(90,Math.max(-90,(drag.clientX-e.clientX)/unit))
+ inputY=Math.min(146,Math.max(0,(e.clientY-drag.clientY)/unit))
+ if(Math.abs(inputX)<2)inputX=0
+ knob.style.transform='translate('+(-inputX*unit)+'px,'+(inputY*unit)+'px)'
+ hint.textContent=inputY<24?'ТЯНИ ВНИЗ':'ОТПУСКАЙ'
+ if(emit)transmitAim()
+}
+pad.onpointerdown=e=>{
+ if(!phone||!active||busy||drag||e.isPrimary===false)return
+ pending=null;drag=e;gesture++;inputX=inputY=0;pad.setPointerCapture(e.pointerId)
+ transmitAim(true)
+}
+pad.onpointermove=e=>touchMove(e)
+function release(e,cancel){
+ if(!drag||drag.pointerId!==e.pointerId)return
+ if(!cancel)touchMove(e,false)
+ drag=null
+ const shot=!cancel&&inputY>=24
+ pending={type:shot?'fire':'cancel',g:gesture,id:++serial,x:inputX,y:inputY}
+ padState(shot)
+ if(shot)globalThis.navigator?.vibrate?.(12)
+ lastSent=now();transmit(pending,true)
+}
+pad.onpointerup=e=>release(e,false)
+pad.onpointercancel=pad.onlostpointercapture=e=>release(e,true)
+function feedback(end=false){
+ if(!host||!owner)return
+ announced=s.p>=2
+ const msg={type:end?'end':'alive',to:owner,stamp:now(),num:++statusId,closed,locked:announced||!s.left,race:median(pings)>75}
+ transmit(msg,end||!announced)
+}
+function input(m,fast,route){
+ const t=now()
+ if(!['pong','aim','fire','cancel'].includes(m.type))return
+ seen=t;if(fast)fastAt=t
+ if(m.type==='pong'){
+ if(Number.isFinite(m.echo)&&m.echo>probe&&m.echo<=t){
+ probe=m.echo;rtt=Math.round((t-probe)*1000);pings.push(rtt);if(pings.length>15)pings.shift()
+ }
+ return
+ }
+ if(!Number.isSafeInteger(m.g)||m.g<=closed||!Number.isSafeInteger(m.id)||m.id<=remote||!Number.isFinite(m.x)||!Number.isFinite(m.y))return
+ remote=m.id;via=fast?'P2P':'СЕРВЕР '+route
+ if(m.type!=='aim')closed=m.g
+ if(s.p>=2||!s.left||t-start>=30){if(m.type!=='aim')feedback();return}
+ if(m.type==='cancel'){resetBall();feedback();return}
+ s.dx=Math.max(-90,Math.min(90,m.x));s.dy=Math.max(0,Math.min(146,m.y))
+ s.x=200-s.dx*.65;s.y=463+s.dy*.7;s.p=1;lastAim=t
+ if(m.type==='fire'){
+ if(s.dy>=24){shoot();shotAt=t}
+ else resetBall()
+ feedback()
  }
 }
-function ingest(m,fast,route){
- if(Array.isArray(m.a)&&m.a.length===10){
- const [id,p,n,pts,dx,dy,residue,msg,flash,contacts]=m.a
- if((p!==1&&p!==2)||Math.abs(dx)>91||dy<0||dy>147)return
- m.state={...fresh(),id,p,n,pts,dx,dy,residue,msg,flash,contacts,left:Math.max(0,30-m.elapsed),x:p===1?200-dx*.65:200,y:p===1?463+dy*.7:463,bx:s.bx,by:s.by,pose:s.pose}
- }
- const f=m.state,t=now()
- if(!f||f.residue<0||f.residue>.005||!Object.keys(fresh()).every(k=>Number.isFinite(f[k])&&Math.abs(f[k])<1e7)||f.r<0||f.r>200||f.id<=remote)return
-
- if(!Number.isFinite(m.elapsed)||m.elapsed<0||m.elapsed>36)return
- if(fast&&t-fastAt>.8){offset=Infinity;lag=.008;probe=0;pings=[]}
- if(fast)fastAt=t
- if(Number.isFinite(m.echo)&&m.echo>0&&m.echo<=t&&m.echo>probe){
- probe=m.echo;rtt=Math.round((t-m.echo)*1000);pings.push(rtt);if(pings.length>15)pings.shift();lag=Math.min(.38,median(pings)/2000)
- }
- const estimate=t-m.elapsed-lag
- if(!Number.isFinite(offset))offset=estimate
- else offset=Math.min(t-m.elapsed,offset+Math.max(-.008,Math.min(.002,(estimate-offset)*.15)))
- via=fast?'P2P':'СЕРВЕР '+route
- prevAim=f.p===1&&snapshot?.state.p===1?snapshot:null
- const launch=f.p>=2&&f.n>(snapshot?.state.n||0)
- seen=t;remote=f.id;snapshot=m
- if(launch&&m.type==='frame'){
- shotAt=t
- if(c.getContextAttributes?.()?.desynchronized&&t-painted>.003){
- advance(t);draw();measurePaint()
- }
- }
- if(m.type==='over'){s=f;done()}
+function stopPad(lost=false){
+ active=false;drag=pending=null;pad.hidden=true;warn.hidden=true
+ menu.hidden=false;go.hidden=true;rejected=true
+ $('headline').innerHTML=lost?'СВЯЗЬ<br><em>ПОТЕРЯНА</em>':'РАУНД<br><em>ОКОНЧЕН</em>'
+ desc.textContent='Для новой игры сканируй QR-код на кубе'
+ pc?.close()
+ for(const cl of relays)cl.end?.(true)
 }
-
 function measurePaint(){
  if(shotAt!==null){renderMs.push(Math.round(1000*(now()-shotAt)));shotAt=null}
 }
 function begin(){
  resetLink();heard=""
  menu.hidden=$('tools').hidden=true;active=true;finish=0;s=fresh();start=last=seen=now();serial=0;wait=0;drag=null
+ if(phone){pad.hidden=false;padState(false);transmit({type:"pong",echo:0},true)}
 }
 function done(){
  active=false;finish=now();drag=null
- if(phone){
- s.id=++serial
- const packet={type:'over',state:s,elapsed:last-start}
- direct(packet);send(packet)
- }
+ if(host)feedback(true)
 }
 function lobby(){
  finish=0;owner='';remote=0;s=fresh();menu.hidden=$('tools').hidden=false
@@ -540,15 +564,14 @@ function tick(){
  let t=now()
  if(!active&&!finish&&bg===idleDraw){requestAnimationFrame(tick);return}
  idleDraw=active||finish?null:bg
- if(active&&!host){
+ if(active&&!phone){
  s.left=Math.max(0,30-t+start)
- if(!s.left&&drag)resetBall()
+ if((!s.left&&s.p===1)||(host&&s.p===1&&t-lastAim>1.3))resetBall()
  let dt=Math.min(.3,t-last);last=t
  integrate(dt,t-start)
  if(!s.left&&!s.p&&t-start>30.45)done()
  }
- if(phone&&active)frameOut()
- if(host&&active)advance(t)
+ if(host&&active&&announced!==Boolean(s.p>=2))feedback()
  if(host&&active&&(t-seen>6||t-start>34))done()
  draw()
  if(host&&active){
@@ -580,18 +603,18 @@ function tick(){
 $('wide').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen?.()
 $('card').hidden=$('tools').hidden=!host
 go.hidden=host;go.disabled=phone
-if(!host)desc.innerHTML='Тяни мяч вниз до совмещения<br>жёлтой метки с кольцом и отпускай.'
-if(phone)go.textContent='Подключение…'
+if(solo)desc.innerHTML='Тяни мяч вниз до совмещения<br>жёлтой метки с кольцом и отпускай.'
+if(phone){go.textContent='Подключение…';desc.textContent='Телефон — твой геймпад. Смотри на куб.'}
 go.onclick=()=>{
  if(solo)return begin()
  attempt=now();wait=attempt;go.disabled=true;go.textContent='Кто первый?';send({type:'join'})
 }
-tick()
+if(!phone)tick()
 const brokers=['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt','wss://mqtt.eclipseprojects.io:443/mqtt']
 let broker=0,base='',topic='',peer='',heartbeat=0
 function makeQR(){
  if(!ready||!window.qrcode)return
- let q=qrcode(0,'M'),url=location.origin+location.pathname+'?v=8#'+broker+base+room+secret
+ let q=qrcode(0,'M'),url=location.origin+location.pathname+'?v=9#'+broker+base+room+secret
  q.addData(url);q.make();qr.innerHTML=q.createSvgTag({cellSize:6,margin:24,scalable:true})
 }
 const relays=new Set(),recent=new Set()
@@ -611,7 +634,7 @@ function send(data){
  const payload=JSON.stringify({...data,room,me,mid:++mid})
  for(const cl of relays){
  if(!cl.connected)continue
- if(data.type==='frame'&&cl.stream?.socket?.bufferedAmount>4096)continue
+ if(data.type==='aim'&&cl.stream?.socket?.bufferedAmount>4096)continue
  cl.publish(topic+(host?'out/'+data.to:'in'),payload,{qos:0,retain:false})
  }
 }
@@ -639,33 +662,34 @@ function receive(buf,fast=false,route=0){
  if(first)offer().catch(()=>{})
  return
  }
- if(!active||m.me!==owner||m.room!==room||!['frame','over'].includes(m.type))return
- ingest(m,fast,route)
+ if(!active||m.me!==owner||m.room!==room)return
+ input(m,fast,route)
  }else if(m.to===me){
  if(m.type==='busy'&&!active){decline();return}
  if(m.type==='available'&&m.room===room&&!active&&!rejected&&!wait){
  confirmed=true;go.disabled=false;go.textContent='Играть';warn.hidden=true
- desc.innerHTML='Куб на связи. Тяни мяч вниз<br>и отпускай для броска.'
+ desc.innerHTML='Смотри на куб. Проведи пальцем вниз<br>в любом месте экрана и отпусти.'
  }
- if(m.type==='ok'&&wait&&m.room===room){peer=m.me;begin();frameOut(true)}
- if(m.type==='alive'&&active&&m.me===peer&&m.room===room){
- seen=now();warn.hidden=true
+ if(m.type==='ok'&&wait&&m.room===room){peer=m.me;begin()}
+ if(active&&m.me===peer&&m.room===room&&m.num>lastStatus){
+ if(m.type==='end'){stopPad();return}
+ if(m.type!=='alive')return
+ lastStatus=m.num;seen=now();warn.hidden=true
  if(fast){fastAt=seen;urgentRace=!!m.race}
- if(fast||seen-fastAt>.8){ack=m.stamp;frameOut(true)}
+ if(pending&&m.closed>=pending.g)pending=null
+ if(!pending&&!drag){if(busy&&!m.locked)globalThis.navigator?.vibrate?.(18);padState(m.locked)}
+ transmit({type:'pong',echo:m.stamp})
  }
  }
 }
 setInterval(()=>{
  if(phone&&active){
- if(now()-lastSent>.35)frameOut(true)
+ if(pending&&now()-lastSent>.15){lastSent=now();transmit(pending,true)}
+ if(drag&&now()-lastSent>.22)transmitAim(true)
  if(now()-seen>4)warn.hidden=false
- if(now()-seen>9){active=false;warn.hidden=true;menu.hidden=true;location.reload()}
+ if(now()-seen>9)stopPad(true)
  }
- if(host&&active&&now()-heartbeat>.48){
- heartbeat=now()
- const beat={type:'alive',to:owner,stamp:heartbeat,race:median(pings)>75}
- if(!direct(beat)||heartbeat-fastAt>.8)send(beat)
- }
+ if(host&&active&&now()-heartbeat>.4){heartbeat=now();feedback()}
  if(phone&&!active&&!confirmed&&!wait&&!rejected&&now()-lastCheck>2.5)checkLink()
  if(wait&&now()-attempt>1.3&&ready){attempt=now();send({type:'join'})}
  if(wait&&now()-wait>6){wait=0;go.disabled=!ready;go.textContent='Играть';desc.textContent='Куб не ответил. Проверь QR-код и повтори.'}
@@ -702,7 +726,7 @@ function load(lib,cb){
 if(!solo){
  if(host){base=rand();room=rand();load('qrcode-generator@1.4.4/qrcode.js',makeQR)}
  else{let h=location.hash.slice(1);broker=Number(h[0]);base=h.slice(1,25);room=h.slice(25,49);secret=h.slice(49)}
- topic='parma59/v7/'+base+'/'
+ topic='parma59/v9/'+base+'/'
  if(/^[a-f0-9]{48}$/.test(base+room)&&brokers[broker])load('mqtt@5.10.3/dist/mqtt.min.js',connect)
  else desc.textContent='Сканируй новый QR-код'
 }
