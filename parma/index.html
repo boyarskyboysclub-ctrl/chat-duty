@@ -774,7 +774,7 @@ document.addEventListener?.('keydown',e=>{
  if(e.code==='Space'||e.code==='Enter'){e.preventDefault();startCube()}
 })
 
-if(phone){desc.textContent='Подключаем геймпад…';if(!['13','14','15','16'].includes(new URLSearchParams(location.search).get('v'))){rejected=true;desc.textContent='Код устарел. Попроси новый у ведущего.'}}
+if(phone){desc.textContent='Подключаем геймпад…';if(!['13','14','15','16','17'].includes(new URLSearchParams(location.search).get('v'))){rejected=true;desc.textContent='Код устарел. Попроси новый у ведущего.'}}
 if(presenter){$('headline').innerHTML='КОД<br><em>ИГРОКА</em>';desc.textContent='Ждём подключения куба.'}
 if(invalid)desc.textContent='Для подключения отсканируй новый QR-код у ведущего.'
 const brokers=['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt','wss://mqtt.eclipseprojects.io:443/mqtt','wss://mqtt.iotbhai.io:443/','wss://test.mosquitto.org:8081/mqtt']
@@ -788,7 +788,7 @@ function heardPad(t){
  if(outage){stats[4]+=Math.round((t-outage)*1000);outage=0}
 }
 const channels=brokers.map(()=>({state:'ожидание',errors:0,rx:0,last:-1}))
-const diag={start:now(),events:[],via:'—',gaps:0,total:0,gapAt:null,model:'',last:-1}
+const diag={pre:[],tag:'—',joins:0,seats:0,start:now(),events:[],via:'—',gaps:0,total:0,gapAt:null,model:'',last:-1}
 function logEvent(label){
  if(!phone)return
  const t=now(),list=diag.events
@@ -828,6 +828,15 @@ function networkInfo(){
  const n=globalThis.navigator||{},c=n.connection||{}
  return [n.onLine===false?'офлайн':'онлайн',c.type||'тип неизвестен',c.effectiveType?'оценка скорости '+c.effectiveType:''].filter(Boolean).join(', ')
 }
+function lobbyReply(m,route){
+ const t=now()
+ diag.last=t;diag.via='К'+route
+ const ms=Math.round(1000*(t-m.echo))
+ if(!Number.isFinite(ms)||ms<0||ms>60000)return
+ diag.pre.push(ms)
+ if(diag.pre.length===1)logEvent('Ответ куба '+diag.via+' за '+ms+' мс')
+ if(diag.pre.length>120)diag.pre.shift()
+}
 function report(){
  const t=now(),n=globalThis.navigator||{},u=n.userAgent||''
  const os=u.match(/Android [\d.]+|(?:iPhone )?OS [\d_]+/i)?.[0]||'ОС неизвестна'
@@ -835,15 +844,17 @@ function report(){
  const age=x=>x<0?'—':(t-x).toFixed(1)+' с назад'
  const [count,sum,max,losses,ms,pauses]=stats
  const state=rejected?'завершено':resuming?'продолжение':paused?'пауза':active?'игра':reserved?'ожидание старта':'подключение'
- return ['ПАРМА v16 • '+new Date().toISOString()+' • '+state,
+ return ['ПАРМА v17 • '+new Date().toISOString()+' • '+state,
  (diag.version&&os.startsWith('Android')?'Android '+diag.version:os)+' • '+(diag.model||'модель недоступна')+' • '+browser+(/; wv\)/.test(u)?' WebView':''),
  networkInfo()+' • с открытия '+(t-diag.start).toFixed(1)+' с',
+ 'Метка QR '+diag.tag+' • запросов входа '+diag.joins+' • проверок места '+diag.seats,
+ 'До старта RTT телефон→куб→телефон, последнее / макс. '+(diag.pre.length?diag.pre[diag.pre.length-1]+' / '+Math.max(...diag.pre)+' мс':'нет ответа с замером'),
  'Последний ответ '+diag.via+' • '+age(diag.last)+' • RTC '+(pc?.connectionState||'—'),
  'RTT куб→телефон→куб, среднее / макс. '+(count?Math.round(sum/count)+' / '+max+' мс ('+count+' ответов)':'нет замеров'),
  'Перерывы ≥2,5 с, число / суммарно',
  'На кубе по последнему ответу '+losses+' / '+ms+' мс • пауз '+pauses,
  'На телефоне '+diag.gaps+' / '+(diag.total+(diag.gapAt===null?0:Math.round((t-diag.gapAt)*1000)))+' мс'+(diag.gapAt===null?'':' (обрыв продолжается)'),
- ...channels.map((ch,i)=>'К'+(i+1)+' '+['EMQX','HiveMQ','Eclipse','IoT Bhai','Mosquitto'][i]+' • '+(rejected?'отключён, ранее '+ch.state:ch.state)+' • ошибок '+ch.errors+' • пакетов '+ch.rx+' • '+age(ch.last)),
+ ...channels.map((ch,i)=>'К'+(i+1)+' '+['EMQX','HiveMQ','Eclipse','IoT Bhai','Mosquitto'][i]+' • '+(rejected?'отключён, ранее '+ch.state:ch.state)+' • брокер '+(ch.ping==null?'—':ch.ping+' мс')+' • ошибок '+ch.errors+' • пакетов '+ch.rx+' • '+age(ch.last)),
  'За последние 60 с (время до отчёта)',
  ...diag.events.filter(([at])=>t-at<=60).map(([at,label])=>'−'+(t-at).toFixed(1)+' '+label)].join('\n')
 }
@@ -912,7 +923,7 @@ async function displayCode(buf){
 function makeQR(){
  if(!presenter||!liveCode||!window.qrcode)return
  const q=qrcode(0,'M')
- q.addData(location.origin+location.pathname+'?v=16#'+liveCode);q.make()
+ q.addData(location.origin+location.pathname+'?v=17#'+liveCode);q.make()
  qr.innerHTML=q.createSvgTag({cellSize:6,margin:24,scalable:true})
 }
 function cubeUI(){
@@ -947,7 +958,7 @@ function stageClock(){
  if(starting&&active&&t-launchAt>.5){launchAt=t;send({type:'ok',to:owner})}
  }
  if(phone&&reserved&&!active&&!rejected){
- if(t-lastSeat>1){lastSeat=t;send({type:'seat',to:peer})}
+ if(t-lastSeat>.8){lastSeat=t;send({type:'seat',to:peer})}
  if(t-seen>4)desc.textContent='Восстанавливаем связь. Место за тобой.'
  }
 }
@@ -960,15 +971,19 @@ function checkLink(force=false){
  lastCheck=now()
  send({type:'join'})
 }
-function decline(){
- logEvent('Код недоступен')
+function decline(reason='old'){
+ logEvent(reason==='taken'?'Место занято':'QR устарел')
  saveSeat(true)
  reserved=false;rejected=true;go.hidden=true
- warn.hidden=true;desc.textContent='Код уже использован. Попроси новый у ведущего.'
+ warn.hidden=true;desc.textContent=reason==='taken'?'Место уже занято. Дождись следующего QR.':'Код устарел. Попроси новый у ведущего.'
  for(const cl of relays)cl.end?.(true)
 }
 function send(data){
  if(!ready)return
+ if(phone&&(data.type==='join'||data.type==='seat')){
+ data.sent=now()
+ if(data.type==='join')diag.joins++;else diag.seats++
+ }
  const payload=JSON.stringify({...data,room:data.type==='busy'?'':room,me,mid:++mid})
  for(const cl of relays){
  if(!cl.connected)continue
@@ -994,9 +1009,9 @@ function receive(buf,fast=false,route=0){
  if(host){
  if(m.type==='join'){
  if(!/^[a-f0-9]{24}$/.test(m.me))return
- if(m.room!==room||finish||active||owner&&owner!==m.me){send({type:'busy',to:m.me});return}
+ if(m.room!==room||finish||active||owner&&owner!==m.me){send({type:'busy',to:m.me,reason:m.room!==room||finish?'old':'taken'});return}
  if(!owner){owner=m.me;seatTime=now();cubeUI();broadcast()}
- send({type:'held',to:owner});return
+ send({type:'held',to:owner,echo:m.sent});return
  }
  if(m.type==='seat'&&(m.me!==owner||m.room!==room||finish)){
  if(/^[a-f0-9]{24}$/.test(m.me))send({type:'expired',to:m.me})
@@ -1005,18 +1020,18 @@ function receive(buf,fast=false,route=0){
  if(m.me!==owner||m.room!==room)return
  if(m.type==='seat'){
  if(active){send({type:'ok',to:owner});feedback();return}
- if(!finish){seatTime=now();if(!lockedIn){lockedIn=true;cubeUI()}send({type:'seated',to:owner})}
+ if(!finish){seatTime=now();if(!lockedIn){lockedIn=true;cubeUI()}send({type:'seated',to:owner,echo:m.sent})}
  return
  }
  if(!active)return
  if(m.type==='pong'||m.type==='aim'||m.type==='fire')starting=false
  input(m,fast,route)
  }else if(m.to===me){
- if(m.type==='busy'&&!active&&!reserved){decline();return}
+ if(m.type==='busy'&&!active&&!reserved){lobbyReply(m,route);decline(m.reason);return}
  if(m.type==='expired'&&m.me===peer){if(active)stopPad();else decline();return}
  if(m.room!==room||rejected)return
- if(m.type==='held'&&!active&&!reserved){peer=m.me;seen=now();claim()}
- if(m.type==='seated'&&reserved&&m.me===peer){recovered=false;seen=now();warn.hidden=true;desc.textContent='Геймпад подключён. Жди старта на кубе.'}
+ if(m.type==='held'&&!active&&!reserved){lobbyReply(m,route);peer=m.me;seen=now();claim()}
+ if(m.type==='seated'&&reserved&&m.me===peer){lobbyReply(m,route);recovered=false;seen=now();warn.hidden=true;desc.textContent='Геймпад подключён. Жди старта на кубе.'}
  if(m.type==='expired'&&!active){decline();return}
  if(m.type==='ok'&&reserved&&!active&&m.me===peer){reserved=false;begin();if(recovered)holdPad()}
  if(active&&m.me===peer&&m.room===room&&m.num>lastStatus){
@@ -1044,13 +1059,7 @@ function receive(buf,fast=false,route=0){
 }
 setInterval(()=>{
  stageClock()
- if((active||phone&&reserved)&&now()-seen>9&&now()-lastHeal>10&&ready){
- lastHeal=now()
- // Replace one unresponsive socket at a time, keeping other paths available.
- const slot=[...links.values()].filter(x=>x.cl?.connected)
- if(slot.length)slot[broker++%slot.length].restart()
- }
- if(host&&active){
+  if(host&&active){
  watchLink(now())
  if(paused)pauseUI()
  }
@@ -1094,7 +1103,7 @@ function netStatus(){
  if(age>12){
  if(liveCode||lastSignal>=0){liveCode='';qr.textContent='Ждём куб…';lastSignal=-1}
  desc.textContent=ready?'Нет ответа от куба. Проверь окно оператора.':'Переподключаемся к сети…'
- if(t-lastHeal>15){lastHeal=t;repair(true)}
+ if(t-lastHeal>15){lastHeal=t;repair()}
  }
  return
  }
@@ -1103,11 +1112,7 @@ function netStatus(){
  if(t-startedAt>5){
  desc.textContent=globalThis.navigator?.onLine===false?'Нет интернета. Ждём сеть…':ready?'Ждём ответ куба. Повторяем подключение…':'Ищем доступный канал связи…'
  go.hidden=false;go.textContent='Повторить подключение'
- if(t-lastHeal>10&&ready){
- lastHeal=t
- const list=[...links.values()].filter(x=>x.cl?.connected)
- if(list.length)list[broker++%list.length].restart()
- }
+ if(t-lastHeal>10){lastHeal=t;repair()}
  }
  return
  }
@@ -1116,10 +1121,10 @@ function netStatus(){
  warn.textContent='Нет связи с сетью. Переподключаемся…';warn.hidden=false
  }else if(host||active&&t-seen<3)warn.hidden=true
 }
-function repair(silent=false){
- for(const slot of links.values()){
- if(!slot.cl||!slot.cl.connected||silent)slot.restart()
- }
+function repair(){
+ if(rejected||globalThis.navigator?.onLine===false)return
+ // A network hint is not proof of a broken socket. Only wake idle retries.
+ for(const slot of links.values())if(!slot.cl)slot.wake()
 }
 // Minimal MQTT 3.1.1 clean session, QoS 0. Works without a CDN or web workers.
 function socketClient(url,opts){
@@ -1134,13 +1139,19 @@ function socketClient(url,opts){
  do{const digit=n%128;n=Math.floor(n/128);header.push(digit|(n?128:0))}while(n)
  ws.send(Uint8Array.from([...header,...bytes]))
  }
+ let pingAt=null
  const cl={connected:false,stream:{socket:ws},
  on(k,f){handlers[k]=f},
  subscribe(key,cb){subs.set(++seq,cb);packet(130,[...word(seq),...field(key),0])},
  publish(key,msg){packet(48,[...field(key),...encoder.encode(msg)])},
  end(){if(ended)return;ended=true;clearInterval(timer);cl.connected=false;ws.close()}}
  function fail(reason='ошибка MQTT'){if(!ended){cl.end();handlers.close?.(reason)}}
- const timer=setInterval(()=>{if(now()-rx>16)fail('таймаут ответа');else if(cl.connected)packet(192,[])},5000)
+ function ping(){
+ if(!cl.connected||ended)return
+ if(pingAt!==null){if(now()-pingAt>=12)fail('нет ответа брокера');return}
+ pingAt=now();packet(192,[])
+ }
+ const timer=setInterval(ping,4000)
  ws.onerror=()=>fail('ошибка WebSocket')
  ws.onclose=e=>fail('закрыт '+Number(e.code))
  ws.onopen=()=>packet(16,[...field('MQTT'),4,2,0,15,...field(opts.clientId)])
@@ -1161,8 +1172,10 @@ function socketClient(url,opts){
  const type=buf[0],p=buf.subarray(i,i+n),id=p[0]*256+p[1]
  buf=buf.subarray(i+n);rx=now()
  if(type===32){
- if(n!==2||p[1]!==0)return fail()
- cl.connected=true;handlers.connect()
+ if(n!==2||p[1]!==0)return fail('отказ MQTT '+Number(p[1]))
+ cl.connected=true;handlers.connect();ping()
+ }else if(type===208&&pingAt!==null){
+ handlers.ping?.(Math.round(1000*(rx-pingAt)));pingAt=null
  }else if(type===144){
  const cb=subs.get(id);subs.delete(id);cb?.(null,[{qos:p[2]??128}])
  }else if(type===48&&id>0&&id+2<=n){
@@ -1178,7 +1191,7 @@ function connect(){
  links.set(index,slot)
  function lost(cl,reason='нет связи'){
  if(slot.cl!==cl)return
- channel(index,reason,reason!=='перезапуск')
+ channel(index,reason,true)
  slot.cl=null;clearTimeout(slot.limit)
  relays.delete(cl)
  if(ready&&!relays.size)disconnectedAt=now()
@@ -1189,13 +1202,15 @@ function connect(){
  }
  function open(){
  if(slot.cl||rejected)return
- channels[index].state='подключение'
+ if(globalThis.navigator?.onLine===false){slot.timer=setTimeout(open,2500);return}
+ channels[index].state='подключение';channels[index].ping=null
  let cl
  try{cl=socketClient(url,{clientId:'pb'+rand().slice(0,18)})}
  catch{channel(index,'запуск WebSocket не удался',true);slot.timer=setTimeout(open,4000);return}
  slot.cl=cl
- slot.limit=setTimeout(()=>lost(cl,'таймаут подключения'),10500)
+ slot.limit=setTimeout(()=>lost(cl,cl.connected?'таймаут подписки':'таймаут подключения'),14000)
  const target=presenter?board:topic+(host?'in':'out/'+me)
+ cl.on('ping',ms=>{if(slot.cl===cl)channels[index].ping=ms})
  cl.on('error',()=>lost(cl))
  cl.on('close',reason=>lost(cl,reason))
  cl.on('message',(t,b)=>{
@@ -1208,7 +1223,7 @@ function connect(){
  if(slot.cl!==cl)return
  cl.subscribe(target,(err,grants)=>{
  if(slot.cl!==cl)return
- if(rejected||err||!grants?.length||grants[0].qos===128||!cl.connected){lost(cl,'ошибка подписки');return}
+ if(rejected||err||!grants?.length||grants[0].qos!==0||!cl.connected){lost(cl,'ошибка подписки');return}
  channel(index,'подключён')
  clearTimeout(slot.limit);slot.tries=0
  relays.add(cl);ready=true;warn.hidden=true
@@ -1219,9 +1234,9 @@ function connect(){
  })
  })
  }
- slot.restart=()=>{
- if(slot.cl)lost(slot.cl,'перезапуск')
- clearTimeout(slot.timer);slot.tries=0;open()
+ slot.wake=()=>{
+ if(slot.cl||rejected)return
+ clearTimeout(slot.timer);open()
  }
  open()
  })
@@ -1255,9 +1270,20 @@ async function boot(){
  await configureStage()
  try{localStage=new BroadcastChannel(board);localStage.onmessage=e=>stageMessage(e.data)}catch{}
  }
- if(host){base=rand();room=rand();cubeUI()}
+ if(host){
+ base=rand();room=rand()
+ // Keep the address of this tab on refresh so old rooms receive an explicit refusal.
+ try{
+ const key='parma-route-'+await digest('route'+pair[2])
+ const old=sessionStorage.getItem(key)
+ if(performance.getEntriesByType?.('navigation')[0]?.type==='reload'&&/^[a-f0-9]{24}$/.test(old))base=old
+ sessionStorage.setItem(key,base)
+ }catch{}
+ cubeUI()
+ }
  if(presenter)load('qrcode-generator@1.4.4/qrcode.js',makeQR)
  if(phone){let h=location.hash.slice(1);base=h.slice(1,25);room=h.slice(25,49);secret=h.slice(49)
+ digest('label'+room).then(id=>{diag.tag=id.slice(0,6)}).catch(()=>{})
  try{
  const saved=JSON.parse(sessionStorage.getItem(saveKey))
  if(saved&&/^[a-f0-9]{24}$/.test(saved.me)&&!saved.peer)me=saved.me
