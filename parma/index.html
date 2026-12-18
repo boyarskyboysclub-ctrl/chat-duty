@@ -197,15 +197,18 @@ canvas.onpointerdown=e=>{
  if(!active||host||s.p||!s.left||Math.hypot((e.clientX-ox)/scale-200,(e.clientY-oy)/scale-463)>70)return
  drag=e;s.p=1;canvas.setPointerCapture(e.pointerId);frameOut(true)
 }
-canvas.onpointermove=e=>{
+function aim(e,emit=true){
  if(!drag||drag.pointerId!==e.pointerId)return
  s.dx=Math.max(-90,Math.min(90,(drag.clientX-e.clientX)/scale));s.dy=Math.max(0,Math.min(146,(e.clientY-drag.clientY)/scale))
- s.x=200-s.dx*.65;s.y=463+s.dy*.7;frameOut()
+ s.x=200-s.dx*.65;s.y=463+s.dy*.7
+ if(emit)frameOut()
 }
+canvas.onpointermove=e=>aim(e)
+if('onpointerrawupdate' in window)canvas.addEventListener('pointerrawupdate',e=>aim(e),{passive:true})
 canvas.onpointerup=e=>{
  if(!drag||drag.pointerId!==e.pointerId)return
- canvas.onpointermove(e);drag=null
- if(s.dy<24)return resetBall()
+ aim(e,false);drag=null
+ if(s.dy<24){resetBall();frameOut(true);return}
  s.p=2;s.n++;s.kind=s.bump=s.contacts=s.spin=s.msg=s.flash=0;s.x=200;s.y=463;frameOut(true)
  const shot=s.n,token=room
  setTimeout(()=>{if(active&&phone&&room===token&&s.n===shot&&s.p===2)frameOut(true)},24)
@@ -273,10 +276,12 @@ function step(dt,time){
 
 // The QR fragment carries the one-time key. Never publish SDP or ICE addresses in clear text.
 let secret=rand().slice(0,8)+rand(),pc=null,dc=null,fastAt=-Infinity,ack=-Infinity
+let shotAt=null,renderMs=[],pings=[],urgentRace=false
+const median=a=>a.length?[...a].sort((a,b)=>a-b)[Math.floor(a.length/2)]:'…'
 let applied=-1,simulated=0,contactSent=-1
 let snapshot=null,offset=Infinity,playhead=0,painted=0,lastSent=-1,phase=-1,lag=.05,probe=0
 function resetLink(){
- applied=contactSent=-1;simulated=0;pendingICE=[];prevAim=null;rtt=0;via='';samples=0;since=now();fps=0;signalQueue=Promise.resolve()
+ shotAt=null;renderMs=[];pings=[];urgentRace=false;applied=contactSent=-1;simulated=0;pendingICE=[];prevAim=null;rtt=0;via='';samples=0;since=now();fps=0;signalQueue=Promise.resolve()
  const old=pc;pc=dc=null;old?.close()
  fastAt=ack=-Infinity;snapshot=null;offset=Infinity;playhead=painted=0;lastSent=-1;phase=-1;lag=.05;probe=0
 }
@@ -339,10 +344,15 @@ function direct(data){
 function frameOut(force=false){
  if(!phone||!active)return
  const t=now(),fast=t-fastAt<.8
- if(!force&&contactSent===s.contacts&&phase===s.p&&t-lastSent<(fast?(s.p===1?.012:.045):(s.p===1?.038:.17)))return
+ if(!force&&contactSent===s.contacts&&phase===s.p&&t-lastSent<(fast?(s.p===1?.007:.065):(s.p===1?.019:.17)))return
  contactSent=s.contacts;phase=s.p;lastSent=t;s.id=++serial
- const packet={type:'frame',state:s,elapsed:last-start,echo:ack}
- if(!direct(packet)||!fast)send(packet)
+ const launch=s.p===2&&s.t===0
+ const packet={type:'frame',elapsed:last-start,echo:ack}
+ if(s.p===1||launch){
+ packet.a=[s.id,s.p,s.n,s.pts,s.dx,s.dy,s.residue,s.msg,s.flash,s.contacts]
+ }else packet.state=s
+ const sent=direct(packet)
+ if(!sent||!fast||launch||(urgentRace&&s.p===1))send(packet)
 }
 function advance(t){
  if(!snapshot)return
@@ -367,29 +377,44 @@ function advance(t){
  s.dy=limit(s.dy+limit((s.dy-prevAim.state.dy)*a,-8,8),0,146)
  s.x=200-s.dx*.65;s.y=463+s.dy*.7
  }}
- const k=1-Math.exp(-dt*105)
+ const k=lag<.018?1:1-Math.exp(-dt*165)
  for(const key of ['x','y','dx','dy'])s[key]=old[key]+(s[key]-old[key])*k
  }
 }
 function ingest(m,fast,route){
+ if(Array.isArray(m.a)&&m.a.length===10){
+ const [id,p,n,pts,dx,dy,residue,msg,flash,contacts]=m.a
+ if((p!==1&&p!==2)||Math.abs(dx)>91||dy<0||dy>147)return
+ m.state={...fresh(),id,p,n,pts,dx,dy,residue,msg,flash,contacts,left:Math.max(0,30-m.elapsed),x:p===1?200-dx*.65:200,y:p===1?463+dy*.7:463,bx:s.bx,by:s.by}
+ }
  const f=m.state,t=now()
  if(!f||f.residue<0||f.residue>.005||!Object.keys(fresh()).every(k=>Number.isFinite(f[k])&&Math.abs(f[k])<1e7)||f.r<0||f.r>200||f.id<=remote)return
 
  if(!Number.isFinite(m.elapsed)||m.elapsed<0||m.elapsed>36)return
- if(fast&&t-fastAt>.8){offset=Infinity;lag=.008;probe=0}
+ if(fast&&t-fastAt>.8){offset=Infinity;lag=.008;probe=0;pings=[]}
  if(fast)fastAt=t
  if(Number.isFinite(m.echo)&&m.echo>0&&m.echo<=t&&m.echo>probe){
- probe=m.echo;rtt=Math.round((t-m.echo)*1000);lag=Math.min(.38,rtt/2000)
+ probe=m.echo;rtt=Math.round((t-m.echo)*1000);pings.push(rtt);if(pings.length>15)pings.shift();lag=Math.min(.38,median(pings)/2000)
  }
  const estimate=t-m.elapsed-lag
  if(!Number.isFinite(offset))offset=estimate
  else offset=Math.min(t-m.elapsed,offset+Math.max(-.008,Math.min(.002,(estimate-offset)*.15)))
  via=fast?'P2P':'СЕРВЕР '+route
  prevAim=f.p===1&&snapshot?.state.p===1?snapshot:null
+ const launch=f.p>=2&&f.n>(snapshot?.state.n||0)
  seen=t;remote=f.id;snapshot=m
+ if(launch&&m.type==='frame'){
+ shotAt=t
+ if(c.getContextAttributes?.()?.desynchronized&&t-painted>.003){
+ advance(t);draw();measurePaint()
+ }
+ }
  if(m.type==='over'){s=f;done()}
 }
 
+function measurePaint(){
+ if(shotAt!==null){renderMs.push(Math.round(1000*(now()-shotAt)));shotAt=null}
+}
 function begin(){
  resetLink();heard=""
  menu.hidden=$('tools').hidden=true;active=true;finish=0;s=fresh();start=last=seen=now();serial=0;wait=0;drag=null
@@ -423,7 +448,7 @@ function tick(){
  if(host&&active&&(t-seen>6||t-start>34))done()
  draw()
  if(host&&active){
- samples++
+ measurePaint();samples++
  if(t-since>=.5){fps=Math.round(samples/(t-since));samples=0;since=t}
  if(!location.search.includes('clean')){
  const stale=t-seen>.6
@@ -434,6 +459,11 @@ function tick(){
  if(finish){
  rect(-100,217,600,158,'#051537f5');txt('ИТОГ РАУНДА',200,253,20)
  txt(s.pts+' ОЧК.',200,319,60,gold);txt('БРОСКОВ   /   '+s.n,200,352,16)
+ if(host&&!location.search.includes('clean')){
+ rect(15,382,370,60,navy)
+ txt(via+'   /   RTT '+median(pings)+' мс   /   '+fps+' FPS',200,406,15,white,false)
+ txt('ПРИЁМ → ОТРИСОВКА   '+median(renderMs)+' мс',200,428,14,gold,false)
+ }
  if(host&&t-finish>3.5)lobby()
  if(!host&&t-finish>2){
  finish=0;menu.hidden=false;$('headline').innerHTML=s.pts+'<br><em>ОЧК.</em>'
@@ -457,7 +487,7 @@ const brokers=['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mq
 let broker=0,base='',topic='',peer='',heartbeat=0
 function makeQR(){
  if(!ready||!window.qrcode)return
- let q=qrcode(0,'M'),url=location.origin+location.pathname+'?v=4#'+broker+base+room+secret
+ let q=qrcode(0,'M'),url=location.origin+location.pathname+'?v=5#'+broker+base+room+secret
  q.addData(url);q.make();qr.innerHTML=q.createSvgTag({cellSize:6,margin:24,scalable:true})
 }
 const relays=new Set(),recent=new Set()
@@ -497,7 +527,7 @@ function receive(buf,fast=false,route=0){
  if(m.type==='ok'&&wait&&m.room===room){peer=m.me;begin();frameOut(true)}
  if(m.type==='alive'&&active&&m.me===peer&&m.room===room){
  seen=now();warn.hidden=true
- if(fast)fastAt=seen
+ if(fast){fastAt=seen;urgentRace=!!m.race}
  if(fast||seen-fastAt>.8){ack=m.stamp;frameOut(true)}
  }
  }
@@ -510,7 +540,7 @@ setInterval(()=>{
  }
  if(host&&active&&now()-heartbeat>.48){
  heartbeat=now()
- const beat={type:'alive',to:owner,stamp:heartbeat}
+ const beat={type:'alive',to:owner,stamp:heartbeat,race:median(pings)>75}
  if(!direct(beat)||heartbeat-fastAt>.8)send(beat)
  }
  if(wait&&now()-wait>6){wait=0;go.disabled=!ready;go.textContent='Играть';desc.textContent='Куб не ответил. Проверь QR-код и повтори.'}
@@ -545,7 +575,7 @@ function load(lib,cb){
 if(!solo){
  if(host){base=rand();room=rand();load('qrcode-generator@1.4.4/qrcode.js',makeQR)}
  else{let h=location.hash.slice(1);broker=Number(h[0]);base=h.slice(1,25);room=h.slice(25,49);secret=h.slice(49)}
- topic='parma59/v4/'+base+'/'
+ topic='parma59/v5/'+base+'/'
  if(/^[a-f0-9]{48}$/.test(base+room)&&brokers[broker])load('mqtt@5.10.3/dist/mqtt.min.js',connect)
  else desc.textContent='Сканируй новый QR-код'
 }
