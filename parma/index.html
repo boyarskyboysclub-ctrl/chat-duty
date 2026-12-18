@@ -59,10 +59,12 @@ body.presenter #copy p{position:static;font-size:min(4vw,2.4vh)}
 body.presenter small,body.presenter h1{display:none}
 body.presenter #qr{font-size:5.5vw}
 }
+#pauseBox{position:fixed;inset:0;z-index:90;background:#071535c9;display:grid;place-content:center;text-align:center;padding:6vw;color:white;font:900 clamp(18px,3vmin,44px) Squares,Arial}
+#pauseBox strong{font-size:10vmin;color:#ff9044}#pauseBox button{position:static;width:auto;font-size:clamp(18px,3vmin,42px);padding:2vh 4vw}#pauseBox #drop{background:transparent;font-size:16px;text-decoration:underline}
 </style>
 <canvas id="game"></canvas>
 <section id="menu"><div id="streak"></div><div id="hero" aria-hidden="true"></div><div id="copy"><small><img class="crest" src="art/crest.png" alt="Бетсити Парма">БЕТСИТИ ПАРМА<br>ПЕРМЬ</small><h1 id="headline">БРОСОК<br><em>НА КУБЕ</em></h1><p id="desc">Телефон — твой геймпад.<br>На броски — 30 секунд.</p><button id="go" hidden>Играть</button></div><div id="card"><div id="qr">Подключаем куб…</div><p>Одно подключение</p></div></section>
-<div id="tools"><a id="renew">Обновить код</a><a id="wide">На весь экран</a></div><section id="pad" hidden><header><img class="crest" src="art/crest.png" alt="">ПАРМА</header><div id="well"><div id="knob"></div></div><footer><span id="hint">ТЯНИ ВНИЗ</span>СМОТРИ НА КУБ</footer></section><div id="alert" hidden>Восстанавливаем связь…</div>
+<section id="pauseBox" hidden><strong>ПАУЗА</strong><p id="pauseText" role="status"></p><button id="again" hidden>Продолжить игру</button><button id="drop" hidden>Сбросить игрока</button></section><div id="tools"><a id="renew">Обновить код</a><a id="wide">На весь экран</a></div><section id="pad" hidden><header><img class="crest" src="art/crest.png" alt="">ПАРМА</header><div id="well"><div id="knob"></div></div><footer><span id="hint">ТЯНИ ВНИЗ</span>СМОТРИ НА КУБ</footer></section><div id="alert" hidden>Восстанавливаем связь…</div>
 <script>
 const $=i=>document.getElementById(i),canvas=$('game'),c=canvas.getContext('2d',{alpha:false,desynchronized:true}),menu=$('menu'),go=$('go'),desc=$('desc'),qr=$('qr'),warn=$('alert')
 window.addEventListener?.('hashchange',()=>location.reload())
@@ -494,6 +496,7 @@ let lastSent=-1,probe=0,gesture=0,closed=0,pending=null,busy=false,lastStatus=0,
 let aimTimer=null,inputX=0,inputY=0,lastAim=0,announced=false
 const pad=$('pad'),knob=$('knob'),hint=$('hint')
 function transmit(m,race=false){
+ m={...m,epoch}
  const sent=direct(m)
  if(!sent||race||now()-fastAt>.8)send(m)
 }
@@ -565,7 +568,7 @@ function touchMove(e,emit=true){
  if(emit)transmitAim()
 }
 pad.onpointerdown=e=>{
- if(!phone||!active||busy||drag||e.isPrimary===false)return
+ if(!phone||paused||!active||busy||drag||e.isPrimary===false)return
  pending=null;drag=e;gesture++;centered=false;inputX=inputY=0;pad.setPointerCapture(e.pointerId)
  transmitAim(true)
 }
@@ -582,15 +585,60 @@ function release(e,cancel){
 }
 pad.onpointerup=e=>release(e,false)
 pad.onpointercancel=pad.onlostpointercapture=e=>release(e,true)
+const gap=1.8,saveKey='parma13:'+location.hash
+let pauseSince=0,paused=false,frozen=0,epoch=0,requested=false,resuming=false,recovered=false,retryAt=-100
+function saveSeat(clear=false){
+ try{if(clear)sessionStorage.removeItem(saveKey);else sessionStorage.setItem(saveKey,JSON.stringify({me,peer}))}catch{}
+}
+function pauseUI(){
+ $('pauseBox').hidden=!paused
+ if(!paused)return
+ const connected=now()-seen<gap
+ $('drop').hidden=!host
+ $('again').hidden=!phone||!connected||requested||resuming
+ $('pauseText').textContent=!connected||requested?'Восстанавливаем связь…':host?'Ждём продолжения на телефоне':resuming?'Подтверждаем…':'Связь восстановлена'
+}
+function freeze(){
+ if(!active||paused||!host||!s.left)return
+ frozen=Math.max(0,Math.min(now(),seen+gap)-start)
+ s.left=Math.max(0,30-frozen)
+ if(s.p===1)resetBall()
+ track=null;pauseSince=now();paused=true;pauseUI();broadcast();feedback()
+}
+function holdPad(){
+ if(!active||!phone)return
+ drag=pending=null;clearTimeout(aimTimer);aimTimer=null
+ resuming=false
+ if(!paused){paused=requested=true;retryAt=-100}
+ pauseUI()
+ if(requested)transmit({type:'pause'},true)
+}
+$('again').onclick=()=>{
+ if(!phone||!active||!paused||requested||resuming||now()-seen>=gap)return
+ resuming=true;retryAt=now();pauseUI();transmit({type:'continue'},true)
+}
+$('drop').onclick=()=>{
+ if(!host||!paused||!active||!window.confirm('Завершить раунд и выдать новый QR-код?'))return
+ feedback(true);active=false;lobby()
+}
 function feedback(end=false){
  if(!host||!owner)return
  announced=s.p>=2
- const msg={type:end?'end':'alive',to:owner,stamp:now(),num:++statusId,closed,locked:announced||!s.left,race:median(pings)>75}
+ const msg={type:end?'end':'alive',to:owner,paused,linked:probe>=pauseSince&&now()-seen<gap,epoch,remote,stamp:now(),num:++statusId,closed,locked:announced||!s.left,race:median(pings)>75}
  transmit(msg,end||!announced)
 }
 function input(m,fast,route){
  const t=now()
- if(!['pong','aim','fire','cancel'].includes(m.type))return
+ if(m.epoch!==epoch||!['pong','aim','fire','cancel','pause','continue'].includes(m.type))return
+ if(t-seen>=gap)freeze()
+ if(m.type==='pause'){freeze();return}
+ if(m.type==='continue'){
+ if(paused){
+ epoch++;paused=false;start=t-frozen;seen=last=t;pauseUI();feedback();broadcast()
+ }
+ return
+ }
+ if(m.type==='pong'&&(!Number.isFinite(m.echo)||t-m.echo>gap||m.echo<=probe))return
  seen=t;if(fast)fastAt=t
  if(m.type==='pong'){
  if(Number.isFinite(m.echo)&&m.echo>probe&&m.echo<=t){
@@ -598,6 +646,7 @@ function input(m,fast,route){
  }
  return
  }
+ if(paused)return
  if(!Number.isSafeInteger(m.g)||m.g<=closed||!Number.isSafeInteger(m.id)||m.id<=remote||!Number.isFinite(m.x)||!Number.isFinite(m.y))return
  remote=m.id;via=fast?'P2P':'СЕРВЕР '+route
  if(m.type!=='aim')closed=m.g
@@ -613,10 +662,11 @@ function input(m,fast,route){
  feedback()
  }
 }
-function stopPad(lost=false){
+function stopPad(){
+ saveSeat(true);paused=false;pauseUI()
  active=false;drag=pending=null;pad.hidden=true;warn.hidden=true
  menu.hidden=false;go.hidden=true;rejected=true
- $('headline').innerHTML=lost?'СВЯЗЬ<br><em>ПОТЕРЯНА</em>':'РАУНД<br><em>ОКОНЧЕН</em>'
+ $('headline').innerHTML='РАУНД<br><em>ОКОНЧЕН</em>'
  desc.textContent='За новым QR-кодом обратись к ведущему'
  pc?.close()
  for(const cl of relays)cl.end?.(true)
@@ -625,7 +675,7 @@ function measurePaint(){
  if(shotAt!==null){renderMs.push(Math.round(1000*(now()-shotAt)));shotAt=null}
 }
 function begin(){
- resetLink();heard=""
+ resetLink();heard="";epoch=0;paused=requested=resuming=false;pauseUI()
  menu.hidden=$('tools').hidden=true;active=true;finish=0;s=fresh();start=last=seen=now();serial=0;wait=0;drag=null
  if(phone){pad.hidden=false;padState(false);transmit({type:"pong",echo:0},true)}
 }
@@ -634,7 +684,7 @@ function done(){
  if(host){starting=false;feedback(true);broadcast()}
 }
 function lobby(){
- finish=0;owner='';remote=0;s=fresh();menu.hidden=$('tools').hidden=false
+ paused=false;pauseUI();finish=0;owner='';remote=0;s=fresh();menu.hidden=$('tools').hidden=false
  resetLink();secret=rand().slice(0,8)+rand();room=rand();lockedIn=starting=false;cubeUI();broadcast()
 }
 let idleDraw=-1
@@ -644,7 +694,8 @@ function tick(){
  let t=now()
  if(!active&&!finish&&bg===idleDraw)return
  idleDraw=active||finish?null:bg
- if(active&&!phone){
+ if(host&&active&&t-seen>=gap)freeze()
+ if(active&&!phone&&!paused){
  s.left=Math.max(0,30-t+start)
  if((!s.left&&s.p===1)||(host&&s.p===1&&t-lastAim>1.3))resetBall()
  let dt=Math.min(.3,t-last);last=t
@@ -653,7 +704,7 @@ function tick(){
  if(!s.left&&!s.p&&t-start>30.45)done()
  }
  if(host&&active&&announced!==Boolean(s.p>=2))feedback()
- if(host&&active&&(t-seen>6||t-start>34))done()
+ if(host&&active&&!paused&&t-start>34)done()
  draw()
  if(host&&active){
  measurePaint();samples++
@@ -692,7 +743,7 @@ document.addEventListener?.('keydown',e=>{
  if(e.code==='Space'||e.code==='Enter'){e.preventDefault();startCube()}
 })
 
-if(phone){desc.textContent='Подключаем геймпад…';if(!['11','12'].includes(new URLSearchParams(location.search).get('v'))){rejected=true;desc.textContent='Код устарел. Попроси новый у ведущего.'}}
+if(phone){desc.textContent='Подключаем геймпад…';if(!['13'].includes(new URLSearchParams(location.search).get('v'))){rejected=true;desc.textContent='Код устарел. Попроси новый у ведущего.'}}
 if(presenter){$('headline').innerHTML='КОД<br><em>ИГРОКА</em>';desc.textContent='Ждём подключения куба.'}
 if(invalid)desc.textContent='Для подключения отсканируй новый QR-код у ведущего.'
 const brokers=['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt','wss://mqtt.eclipseprojects.io:443/mqtt']
@@ -706,10 +757,10 @@ async function digest(s){
 }
 async function configureStage(){
  const id=host?await digest(pair[2]):pair[2]
- board='parma59/stage/'+await digest(id)
+ board='parma59/stage13/'+await digest(id)
  broadcasterKey=await crypto.subtle.importKey('raw',Uint8Array.from(id.match(/../g),v=>parseInt(v,16)),'AES-GCM',false,['encrypt','decrypt'])
 }
-function stageState(){return finish?'finish':active?'live':owner?'held':'open'}
+function stageState(){return finish?'finish':paused?'pause':active?'live':owner?'held':'open'}
 async function broadcast(){
  if(!host||!board||!ready)return
  const state=stageState(),stamp=stampCounter=Math.max(Date.now(),stampCounter+1),iv=crypto.getRandomValues(new Uint8Array(12))
@@ -731,14 +782,14 @@ async function displayCode(buf){
  if(liveCode!==code){liveCode=code;makeQR()}
  desc.textContent='Покажи QR-код одному зрителю.'
  }else{
- liveCode='';qr.textContent=state==='live'?'Игра идёт':state==='held'?'Игрок подключён':'Раунд окончен'
- desc.textContent=state==='held'?'Оператор может запускать игру.':'Следующий код появится автоматически.'
+ liveCode='';qr.textContent=state==='pause'?'Пауза':state==='live'?'Игра идёт':state==='held'?'Игрок подключён':'Раунд окончен'
+ desc.textContent=state==='pause'?'Место за игроком. Новый код не нужен.':state==='held'?'Оператор может запускать игру.':'Следующий код появится автоматически.'
  }
 }
 function makeQR(){
  if(!presenter||!liveCode||!window.qrcode)return
  const q=qrcode(0,'M')
- q.addData(location.origin+location.pathname+'?v=12#'+liveCode);q.make()
+ q.addData(location.origin+location.pathname+'?v=13#'+liveCode);q.make()
  qr.innerHTML=q.createSvgTag({cellSize:6,margin:24,scalable:true})
 }
 function cubeUI(){
@@ -759,7 +810,7 @@ function startCube(){
 }
 function claim(){
  if(!phone||active||rejected)return
- reserved=true;confirmed=true;wait=0;lastSeat=now()
+ saveSeat();reserved=true;confirmed=true;wait=0;lastSeat=now()
  go.hidden=true;warn.hidden=true
  desc.textContent='Геймпад подключён. Жди старта на кубе.'
  send({type:'seat',to:peer})
@@ -769,23 +820,24 @@ function stageClock(){
  netStatus()
  if(host){
  if(ready&&t-lastBroadcast>1.15)broadcast()
- if(owner&&!active&&!finish){if(t-seatTime>12)kick();else if(t-seatTime>4&&lockedIn){lockedIn=false;cubeUI()}}
+ if(owner&&!active&&!finish){if(t-seatTime>4&&lockedIn){lockedIn=false;cubeUI()}}
  if(starting&&active&&t-launchAt>.5){launchAt=t;send({type:'ok',to:owner})}
  }
  if(phone&&reserved&&!active&&!rejected){
  if(t-lastSeat>1){lastSeat=t;send({type:'seat',to:peer})}
- if(t-seen>15)decline()
+ if(t-seen>4)desc.textContent='Восстанавливаем связь. Место за тобой.'
  }
 }
 
 const relays=new Set(),recent=new Set()
-let mid=0,confirmed=false,lastCheck=-100,rejected=false,attempt=0
+let mid=crypto.getRandomValues(new Uint32Array(1))[0],confirmed=false,lastCheck=-100,rejected=false,attempt=0
 function checkLink(){
  if(!phone||!ready||active||wait||confirmed||rejected||now()-lastCheck<.32)return
  lastCheck=now()
  send({type:'check',stamp:lastCheck})
 }
 function decline(){
+ saveSeat(true)
  confirmed=false;reserved=false;rejected=true;wait=0;go.hidden=true
  warn.hidden=true;desc.textContent='Код уже использован. Попроси новый у ведущего.'
  for(const cl of relays)cl.end?.(true)
@@ -821,9 +873,13 @@ function receive(buf,fast=false,route=0){
  if(!owner){owner=m.me;seatTime=now();cubeUI();broadcast()}
  send({type:'held',to:owner});return
  }
+ if(m.type==='seat'&&(m.me!==owner||m.room!==room||finish)){
+ if(/^[a-f0-9]{24}$/.test(m.me))send({type:'expired',to:m.me})
+ return
+ }
  if(m.me!==owner||m.room!==room)return
  if(m.type==='seat'){
- if(active){send({type:'ok',to:owner});return}
+ if(active){send({type:'ok',to:owner});feedback();return}
  if(!finish){seatTime=now();if(!lockedIn){lockedIn=true;cubeUI()}send({type:'seated',to:owner})}
  return
  }
@@ -832,19 +888,29 @@ function receive(buf,fast=false,route=0){
  input(m,fast,route)
  }else if(m.to===me){
  if(m.type==='busy'&&!active&&!reserved){decline();return}
+ if(m.type==='expired'&&m.me===peer){if(active)stopPad();else decline();return}
  if(m.room!==room||rejected)return
  if(m.type==='available'&&!active&&!wait&&!reserved){
  confirmed=true;warn.hidden=true;attempt=wait=now()
  send({type:'join'})
  }
  if(m.type==='held'&&!active&&!reserved){peer=m.me;seen=now();claim()}
- if(m.type==='seated'&&reserved&&m.me===peer){seen=now();warn.hidden=true}
+ if(m.type==='seated'&&reserved&&m.me===peer){recovered=false;seen=now();warn.hidden=true;desc.textContent='Геймпад подключён. Жди старта на кубе.'}
  if(m.type==='expired'&&!active){decline();return}
- if(m.type==='ok'&&reserved&&!active&&m.me===peer){reserved=false;begin()}
+ if(m.type==='ok'&&reserved&&!active&&m.me===peer){reserved=false;begin();if(recovered)holdPad()}
  if(active&&m.me===peer&&m.room===room&&m.num>lastStatus){
  if(m.type==='end'){stopPad();return}
  if(m.type!=='alive')return
+ if(now()-seen>=gap&&!paused)holdPad()
  lastStatus=m.num;seen=now();warn.hidden=true
+ if(m.epoch>epoch){epoch=m.epoch;paused=requested=resuming=false}
+ serial=Math.max(serial,m.remote);gesture=Math.max(gesture,m.closed)
+ if(m.paused){
+ if(!paused){drag=pending=null;clearTimeout(aimTimer);aimTimer=null}
+ paused=true;requested=!m.linked;recovered=false
+ }else if(recovered){holdPad()}
+ pauseUI()
+ if(paused){transmit({type:'pong',echo:m.stamp},true);return}
  if(fast){fastAt=seen;urgentRace=!!m.race}
  if(pending&&m.closed>=pending.g)pending=null
  if(!pending&&!drag){if(busy&&!m.locked)globalThis.navigator?.vibrate?.(18);padState(m.locked)}
@@ -854,11 +920,29 @@ function receive(buf,fast=false,route=0){
 }
 setInterval(()=>{
  stageClock()
+ if((active||phone&&reserved)&&now()-seen>9&&now()-lastHeal>10&&ready){
+ lastHeal=now()
+ // Replace one unresponsive socket at a time, keeping other paths available.
+ const slot=[...links.values()].filter(x=>x.cl?.connected)
+ if(slot.length)slot[broker++%slot.length].restart()
+ }
+ if(host&&active){
+ if(now()-seen>=gap)freeze()
+ if(paused)pauseUI()
+ }
  if(phone&&active){
+ if(now()-seen>=gap&&!paused)holdPad()
+ if(paused){
+ pauseUI()
+ if(now()-retryAt>.55){
+ retryAt=now()
+ if(now()-seen>=gap){resuming=false;send({type:'seat',to:peer})}
+ if(requested||resuming)transmit({type:resuming?'continue':'pause'},true)
+ }
+ }
  if(pending&&now()-lastSent>.15){lastSent=now();transmit(pending,true)}
  if(drag&&now()-lastSent>.22)transmitAim(true,true)
- if(now()-seen>4)warn.hidden=false
- if(now()-seen>9)stopPad(true)
+ 
  }
  if(host&&active&&now()-heartbeat>.4){heartbeat=now();feedback()}
  if(phone&&!active&&!confirmed&&!wait&&!rejected&&now()-lastCheck>2.5)checkLink()
@@ -891,6 +975,7 @@ function netStatus(){
  }
  return
  }
+ if(paused){warn.hidden=true;return}
  if(!ready&&t-disconnectedAt>4&&t-fastAt>2){
  warn.textContent='Нет связи с сетью. Переподключаемся…';warn.hidden=false
  }else if(host||active&&t-seen<3)warn.hidden=true
@@ -939,7 +1024,7 @@ function connect(){
  relays.add(cl);ready=true;warn.hidden=true
  if(host){cl.subscribe(board,()=>{});cubeUI();broadcast()}
  else if(presenter){lastPull=-100;pull()}
- else if(reserved)send({type:'seat',to:peer})
+ else if(reserved||active&&paused)send({type:'seat',to:peer})
  else if(wait)send({type:'join'})
  else if(!active&&!confirmed)checkLink()
  })
@@ -957,10 +1042,12 @@ function resume(){
  if(document.hidden||invalid||rejected)return
  if(host){resize();broadcast()}
  if(presenter){lastPull=-100;pull()}
- if(phone&&reserved)send({type:'seat',to:peer})
+ if(phone&&(reserved||active&&paused))send({type:'seat',to:peer})
  if(!ready)repair()
 }
-window.addEventListener?.('online',resume)
+window.addEventListener?.('offline',()=>{if(host)freeze();else if(phone)holdPad()})
+window.addEventListener?.('online',()=>{repair();resume()})
+document.addEventListener?.('visibilitychange',()=>{if(phone&&document.hidden)holdPad()})
 document.addEventListener?.('visibilitychange',resume)
 window.addEventListener?.('focus',resume)
 function load(lib,cb){
@@ -977,8 +1064,16 @@ async function boot(){
  }
  if(host){base=rand();room=rand();cubeUI()}
  if(presenter)load('qrcode-generator@1.4.4/qrcode.js',makeQR)
- if(phone){let h=location.hash.slice(1);base=h.slice(1,25);room=h.slice(25,49);secret=h.slice(49)}
- topic='parma59/v11/'+base+'/'
+ if(phone){let h=location.hash.slice(1);base=h.slice(1,25);room=h.slice(25,49);secret=h.slice(49)
+ try{
+ const saved=JSON.parse(sessionStorage.getItem(saveKey))
+ if(saved&&[saved.me,saved.peer].every(x=>/^[a-f0-9]{24}$/.test(x))){
+ me=saved.me;peer=saved.peer;reserved=confirmed=recovered=true;seen=now()
+ desc.textContent='Восстанавливаем подключение…'
+ }
+ }catch{}
+ }
+ topic='parma59/v13/'+base+'/'
  load('mqtt@5.10.3/dist/mqtt.min.js',connect)
 }
 boot().catch(()=>{desc.textContent='Не удалось подключиться. Обнови страницу.'})
