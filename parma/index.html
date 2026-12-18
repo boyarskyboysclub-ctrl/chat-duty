@@ -585,7 +585,18 @@ function release(e,cancel){
 }
 pad.onpointerup=e=>release(e,false)
 pad.onpointercancel=pad.onlostpointercapture=e=>release(e,true)
-const gap=1.8,saveKey='parma13:'+location.hash
+const grace=2.5,gap=6,saveKey='parma13:'+location.hash
+let stalled=false,awaitingAck=false
+function watchLink(t){
+ if(!host||!active||paused||!s.left)return
+ // Stop the clock through short gaps without requiring a button press.
+ if(!stalled&&t-seen>=grace){
+ stalled=true
+ frozen=Math.max(0,seen+grace-start)
+ s.left=Math.max(0,30-frozen)
+ }
+ if(t-seen>=gap)freeze()
+}
 let pauseSince=0,paused=false,frozen=0,epoch=0,requested=false,resuming=false,recovered=false,retryAt=-100
 function saveSeat(clear=false){
  try{if(clear)sessionStorage.removeItem(saveKey);else sessionStorage.setItem(saveKey,JSON.stringify({me,peer}))}catch{}
@@ -600,7 +611,8 @@ function pauseUI(){
 }
 function freeze(){
  if(!active||paused||!host||!s.left)return
- frozen=Math.max(0,Math.min(now(),seen+gap)-start)
+ if(!stalled)frozen=Math.max(0,now()-start)
+ stalled=awaitingAck=false
  s.left=Math.max(0,30-frozen)
  if(s.p===1)resetBall()
  track=null;pauseSince=now();paused=true;pauseUI();broadcast();feedback()
@@ -608,10 +620,9 @@ function freeze(){
 function holdPad(){
  if(!active||!phone)return
  drag=pending=null;clearTimeout(aimTimer);aimTimer=null
- resuming=false
  if(!paused){paused=requested=true;retryAt=-100}
  pauseUI()
- if(requested)transmit({type:'pause'},true)
+ if(requested&&recovered)transmit({type:'pause'},true)
 }
 $('again').onclick=()=>{
  if(!phone||!active||!paused||requested||resuming||now()-seen>=gap)return
@@ -625,20 +636,23 @@ function feedback(end=false){
  if(!host||!owner)return
  announced=s.p>=2
  const msg={type:end?'end':'alive',to:owner,paused,linked:probe>=pauseSince&&now()-seen<gap,epoch,remote,stamp:now(),num:++statusId,closed,locked:announced||!s.left,race:median(pings)>75}
- transmit(msg,end||!announced)
+ transmit(msg,end||paused||stalled||now()-seen>.85||!announced)
 }
 function input(m,fast,route){
  const t=now()
  if(m.epoch!==epoch||!['pong','aim','fire','cancel','pause','continue'].includes(m.type))return
- if(t-seen>=gap)freeze()
+ watchLink(t)
  if(m.type==='pause'){freeze();return}
  if(m.type==='continue'){
  if(paused){
- epoch++;paused=false;start=t-frozen;seen=last=t;pauseUI();feedback();broadcast()
+ epoch++;paused=false;stalled=awaitingAck=true;start=t-frozen;seen=last=t;pauseUI();feedback();broadcast()
  }
  return
  }
  if(m.type==='pong'&&(!Number.isFinite(m.echo)||t-m.echo>gap||m.echo<=probe))return
+ if(stalled){
+ start=t-frozen;last=t;stalled=awaitingAck=false
+ }
  seen=t;if(fast)fastAt=t
  if(m.type==='pong'){
  if(Number.isFinite(m.echo)&&m.echo>probe&&m.echo<=t){
@@ -675,7 +689,7 @@ function measurePaint(){
  if(shotAt!==null){renderMs.push(Math.round(1000*(now()-shotAt)));shotAt=null}
 }
 function begin(){
- resetLink();heard="";epoch=0;paused=requested=resuming=false;pauseUI()
+ resetLink();heard="";epoch=0;stalled=awaitingAck=paused=requested=resuming=false;pauseUI()
  menu.hidden=$('tools').hidden=true;active=true;finish=0;s=fresh();start=last=seen=now();serial=0;drag=null
  if(phone){pad.hidden=false;padState(false);transmit({type:"pong",echo:0},true)}
 }
@@ -694,8 +708,8 @@ function tick(){
  let t=now()
  if(!active&&!finish&&bg===idleDraw)return
  idleDraw=active||finish?null:bg
- if(host&&active&&t-seen>=gap)freeze()
- if(active&&!phone&&!paused){
+ watchLink(t)
+ if(active&&!phone&&!paused&&!stalled){
  s.left=Math.max(0,30-t+start)
  if((!s.left&&s.p===1)||(host&&s.p===1&&t-lastAim>1.3))resetBall()
  let dt=Math.min(.3,t-last);last=t
@@ -704,7 +718,7 @@ function tick(){
  if(!s.left&&!s.p&&t-start>30.45)done()
  }
  if(host&&active&&announced!==Boolean(s.p>=2))feedback()
- if(host&&active&&!paused&&t-start>34)done()
+ if(host&&active&&!paused&&!stalled&&t-start>34)done()
  draw()
  if(host&&active){
  measurePaint();samples++
@@ -743,7 +757,7 @@ document.addEventListener?.('keydown',e=>{
  if(e.code==='Space'||e.code==='Enter'){e.preventDefault();startCube()}
 })
 
-if(phone){desc.textContent='Подключаем геймпад…';if(!['13','14'].includes(new URLSearchParams(location.search).get('v'))){rejected=true;desc.textContent='Код устарел. Попроси новый у ведущего.'}}
+if(phone){desc.textContent='Подключаем геймпад…';if(!['13','14','15'].includes(new URLSearchParams(location.search).get('v'))){rejected=true;desc.textContent='Код устарел. Попроси новый у ведущего.'}}
 if(presenter){$('headline').innerHTML='КОД<br><em>ИГРОКА</em>';desc.textContent='Ждём подключения куба.'}
 if(invalid)desc.textContent='Для подключения отсканируй новый QR-код у ведущего.'
 const brokers=['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt','wss://mqtt.eclipseprojects.io:443/mqtt','wss://mqtt.iotbhai.io:443/','wss://test.mosquitto.org:8081/mqtt']
@@ -789,7 +803,7 @@ async function displayCode(buf){
 function makeQR(){
  if(!presenter||!liveCode||!window.qrcode)return
  const q=qrcode(0,'M')
- q.addData(location.origin+location.pathname+'?v=14#'+liveCode);q.make()
+ q.addData(location.origin+location.pathname+'?v=15#'+liveCode);q.make()
  qr.innerHTML=q.createSvgTag({cellSize:6,margin:24,scalable:true})
 }
 function cubeUI(){
@@ -898,20 +912,23 @@ function receive(buf,fast=false,route=0){
  if(active&&m.me===peer&&m.room===room&&m.num>lastStatus){
  if(m.type==='end'){stopPad();return}
  if(m.type!=='alive')return
- if(now()-seen>=gap&&!paused)holdPad()
  lastStatus=m.num;seen=now();warn.hidden=true
- if(m.epoch>epoch){epoch=m.epoch;paused=requested=resuming=false}
+ if(m.epoch>epoch){
+ epoch=m.epoch
+ if(!m.paused)paused=requested=resuming=false
+ }
  serial=Math.max(serial,m.remote);gesture=Math.max(gesture,m.closed)
  if(m.paused){
  if(!paused){drag=pending=null;clearTimeout(aimTimer);aimTimer=null}
  paused=true;requested=!m.linked;recovered=false
  }else if(recovered){holdPad()}
+ else if(paused&&!resuming){paused=requested=false}
  pauseUI()
  if(paused){transmit({type:'pong',echo:m.stamp},true);return}
  if(fast){fastAt=seen;urgentRace=!!m.race}
  if(pending&&m.closed>=pending.g)pending=null
  if(!pending&&!drag){if(busy&&!m.locked)globalThis.navigator?.vibrate?.(18);padState(m.locked)}
- transmit({type:'pong',echo:m.stamp})
+ transmit({type:'pong',echo:m.stamp},!fast||m.num%3===0)
  }
  }
 }
@@ -924,24 +941,24 @@ setInterval(()=>{
  if(slot.length)slot[broker++%slot.length].restart()
  }
  if(host&&active){
- if(now()-seen>=gap)freeze()
+ watchLink(now())
  if(paused)pauseUI()
  }
  if(phone&&active){
  if(now()-seen>=gap&&!paused)holdPad()
  if(paused){
  pauseUI()
- if(now()-retryAt>.55){
+ if(now()-retryAt>(resuming ? .32 : .65)){
  retryAt=now()
- if(now()-seen>=gap){resuming=false;send({type:'seat',to:peer})}
- if(requested||resuming)transmit({type:resuming?'continue':'pause'},true)
+ if(now()-seen>=gap)send({type:'seat',to:peer})
+ if(requested&&recovered||resuming)transmit({type:resuming?'continue':'pause'},true)
  }
  }
  if(pending&&now()-lastSent>.15){lastSent=now();transmit(pending,true)}
  if(drag&&now()-lastSent>.22)transmitAim(true,true)
  
  }
- if(host&&active&&now()-heartbeat>.4){heartbeat=now();feedback()}
+ if(host&&active&&now()-heartbeat>(awaitingAck||paused ? .25 : .4)){heartbeat=now();feedback()}
  if(phone&&!active&&!reserved&&!rejected)checkLink()
 },65)
 let localStage=null,stampCounter=0,lastPull=-100,disconnectedAt=now(),startedAt=now(),lastHeal=0
@@ -1103,13 +1120,11 @@ function resume(){
  if(host){resize();broadcast()}
  if(presenter){lastPull=-100;pull()}
  if(phone&&!active&&!reserved)checkLink(true)
- if(phone&&(reserved||active&&paused))send({type:'seat',to:peer})
+ if(phone&&(reserved||active))send({type:'seat',to:peer})
  if(!ready)repair()
 }
-window.addEventListener?.('offline',()=>{if(host)freeze();else if(phone)holdPad()})
-window.addEventListener?.('online',()=>{repair(true);resume()})
+window.addEventListener?.('online',()=>{repair();resume()})
 globalThis.navigator?.connection?.addEventListener?.('change',()=>{if(!rejected&&!document.hidden){repair();resume()}})
-document.addEventListener?.('visibilitychange',()=>{if(phone&&document.hidden)holdPad()})
 document.addEventListener?.('visibilitychange',resume)
 window.addEventListener?.('focus',resume)
 function load(lib,cb){
