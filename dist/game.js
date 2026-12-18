@@ -53,7 +53,7 @@ function lobby(){
  if(id===9)tweet(W/2+h*.36,y-h*.51,0)
 }
 async function bootGame(){
- let names=['perm','effects','riot','bosses','turn',...Object.keys(sizes)]
+ let names=['perm','effects','riot','bosses','turn','pit',...Object.keys(sizes)]
  await Promise.all(names.map(async key=>{let im=new Image();im.src=key+'.png';await im.decode();sheets[key]=im}))
  roster.forEach(([name],i)=>{
  let b=document.createElement('button');b.title=name;b.ariaLabel=name
@@ -63,7 +63,7 @@ async function bootGame(){
  })
  $('loading').remove();$('menu').hidden=false;select(0);resize();ready=true;requestAnimationFrame(frame)
 }
-function ui(m){mode=m;musicTick();stick=null;keys={};menu.hidden=m!=='menu';modal.hidden=['play','menu'].includes(m);pause.hidden=ability.hidden=m!=='play';if(m==='menu')resize()}
+function ui(m){mode=m;musicTick();resetTouches();keys={};menu.hidden=m!=='menu';modal.hidden=['play','menu'].includes(m);pause.hidden=ability.hidden=m!=='play';if(m==='menu')resize()}
 function dialog(m,title,msg,actions){
  ui(m);modal.className=m;modal.innerHTML='<h2></h2><div class="message">'+msg+'</div>'
  let h=modal.querySelector?.('h2')
@@ -80,7 +80,7 @@ $('start').onclick=start;
 function hold(){if(mode==='pause')return ui('play');if(mode==='play')dialog('pause','Перекур','Галочкой отмечено то, что уже есть.'+recipeList(),[['Продолжить',()=>ui('play')],['Сменить героя',()=>ui('menu')]])}
 pause.onclick=hold;document.onvisibilitychange=()=>{if(document.hidden&&mode==='play')hold();musicTick()}
 function end(win){jingle(win?[392,494,587,784]:[330,294,220,110]);winning=win;finishAt=clock;mode="finish";pause.hidden=ability.hidden=true}
-function results(win){record=Math.max(score,record);try{localStorage.dutyBest=record}catch{}beep(win?800:90,.5);dialog('end',win?'Пермь спасена!':'Смену не вывезли', (win?'А я победил':'Ебанутым нет покоя')+'<br>'+time()+' · '+score+' убито · рекорд '+record+'<br>Событий '+eventHistory.length+' · Синергий '+evos.size+recipes().filter(r=>evos.has(r[1])).map(r=>'<br>'+r[3]).join(''),[['Ещё раз',start],['Выбрать героя',()=>ui('menu')]])}
+function results(win){record=Math.max(score,record);try{localStorage.dutyBest=record}catch{}beep(win?800:90,.5);dialog('end',win?'Пермь спасена!':'Смену не вывезли', (win?'А я победил':'Ебанутым нет покоя')+'<br>'+time()+' · '+score+' убито · рекорд '+record+executionStats()+'<br>Событий '+eventHistory.length+' · Синергий '+evos.size+recipes().filter(r=>evos.has(r[1])).map(r=>'<br>'+r[3]).join(''),[['Ещё раз',start],['Выбрать героя',()=>ui('menu')]])}
 function time(){return [Math.floor(t/60),Math.floor(t%60)].map(n=>('0'+n).slice(-2)).join(':')}
 const ups=[['Пивной четверг чек','+24% к силе атак',()=>player.dmg+=.24],['И кто быстрее пиво выпьет','+25% к темпу атак',()=>player.rate+=.25],['Магнитная буря','Радиус сбора +35',()=>{player.range+=35;perks.magnet=1}],['У меня с ВПН быстрее крутит','+10 к скорости бега',()=>player.speed+=10],['Ваше здоровье','+25 к запасу жизни и лечение на 28',()=>{player.max+=25;heal(28)}],['Ну в кружок точно не влезет','Ещё один череп вокруг героя',()=>orb++],['Пиздец гремело да','Ударная волна каждые 4 с, +1 к силе',()=>aoe++]]
 const talents=[
@@ -115,7 +115,7 @@ ups.push(
  extra('regen',2,3,'+2 HP каждые 5 с'),
  extra('cool',7,1,'Суперспособность готова на 3 с раньше'),
  extra('spikes',2,2,'При ранении взрыв вокруг тебя. +55 урона'),
- extra('finish',11,3,'Добиваешь обычных врагов с HP ниже 20%',1),
+ extra('finish',11,3,'После удара добиваешь обычных врагов, если осталось до 25% HP, и боссов при 5% HP или меньше.',1),
  extra('flame',0,3,'Каждые 2 с оставляешь огненный след',1)
 )
 let packIndex=0, introduced=0
@@ -134,7 +134,9 @@ ups.forEach((u,i)=>u[0]=perkQuotes[i])
 ups.push(
  ['Встаешь и крутишься','Раз в 3 с делаешь полный оборот на синем диске. Два удара вокруг себя по 22 урона в радиусе 82.',()=>perks.waist=1,'waist',1],
  ['всех жестко затянуло','Раз в 8 с стягивает обычных врагов на 2 с. В финале взрыв на 40 урона.',()=>perks.pit=1,'pit',1],
- ['Так можно и послепнуть','Раз в 7 с оглушает обычных врагов в радиусе 160 на 1,15 с.',()=>perks.flashbulb=1,'flashbulb',1]
+ ['Так можно и послепнуть','Раз в 7 с оглушает обычных врагов в радиусе 160 на 1,15 с.',()=>perks.flashbulb=1,'flashbulb',1],
+ ['крышку убрать можно','За каждые 5 собранных крышек запускаешь одну в ближайшего врага. Рикошетом бьёт до 3 разных целей по 22 урона. Опыт сохраняется.',()=>perks.caps=1,'caps',1],
+ ['Пиздить ногами','За каждые 250 единиц пути топаешь ботинком. Удар наносит 35 урона всем в радиусе 93.',()=>perks.stomp=1,'stomp',1]
 )
 const firstLines=['Но пива выпью','ой я бы тоже хотела','Ты че ебнулся?','Это мои шары','Слабоумие и отвага','Жесть ебашит','Это увлекательный был аттракцион','Мама мия','И исполнила для вас концерт','К действительно важным новостям','Вот в Китае что есть','Или работать из дома','Сладкая парочка','Мноооого денег у тебя будет']
 const second=[
@@ -169,7 +171,7 @@ function extraImpact(b,e){
  }
  if(evos.has('viral')&&b.typ===9&&rnd()<.2)ring(e,46,16*player.dmg,gold,4)
  if(evos.has('grid')&&b.typ===10){let other=nearestLive(e,90);if(other)zap(e,other,b.d*.5)}
- if(evos.has('exam')&&b.typ===11&&!e.big&&e.hp<e.max*.33)hit(e,e.hp)
+ if(b.typ===17&&b.left>1)launchCap(e,b.seen,b.left-1)
 }
 
 function level(){
@@ -233,7 +235,34 @@ function add(i,big=false,skin=i){let a=rnd()*TAU,r=Math.min(560,Math.max(viewW,v
  let hp=big?(i===4?9200:Math.round((460+wave*310)*2.25)):[16,11,43,26][i]*(1.13+t/124);
  enemies.push({x,y,hp,max:hp,i,skin,big,r:big?26:10,speed:(big?49:[37,66,29,44][i])+t*.054,hit:0,mark:0});if(big){hazards=[];boss=enemies.at(-1);beep(114,.45)}}
 function burst(e,n,f){for(let i=0;i<n;i++)fx.push({x:e.x,y:e.y,vx:rnd()*128-64,vy:-rnd()*100,life:.25+rnd()*.35,f:i%3?f:ink,s:1+rnd()*4})}
-function hit(e,d,canCrit=true){if(!active(e)||mode!=='play')return;if(canCrit&&e.exposed>t){d*=2;e.exposed=0}else if(canCrit&&perks.crit&&rnd()<perks.crit*.1)d*=2;e.hp-=d;if(perks.finish&&!e.big&&e.hp<e.max*.2)e.hp=0;spark(e,d);e.hit=.14;if(e.hp<=0){fx.push({x:e.x,y:e.y,vx:72*rnd()-36,vy:-109,life:.63,eye:true});burst(e,12,'#e62452');burst(e,5,[mint,pink,'#bb75ff',gold,red][e.i]);reward(e)}}
+// Count only the health that a nonlethal hit would have left behind.
+function executeTarget(e,threshold){
+ if(!perks.finish||!active(e)||e.hp>e.max*threshold)return
+ timers.executed=(timers.executed||0)+1
+ fx.push({x:e.x,y:e.y-22,life:.42,stamp:8})
+ e.hp=0
+}
+function executionStats(){
+ return perks.finish?'<br>Добиваний за забег · '+(timers.executed||0):''
+}
+function capVolley(){
+ if(!perks.caps)return
+ timers.caps=(timers.caps||0)+1
+}
+function launchCap(o,seen=new Set(),left=evos.has('returnable')?5:3){
+ const target=nearestLive(o,240,seen)
+ if(!target)return false
+ shoot(o,angle(o,target),17,22*player.dmg,1,415)
+ Object.assign(shots.at(-1),{seen,left,target})
+ return true
+}
+function stomp(p){
+ const point={x:p.x,y:p.y}
+ fx.push({...point,life:.32,stamp:7})
+ ring(point,93,35*p.dmg,gold,null,false,'guard')
+ if(evos.has('aftershock'))later(.35,()=>ring(point,125,25*player.dmg,pink,null,false,'guard'))
+}
+function hit(e,d,canCrit=true,book=false){if(!active(e)||mode!=='play')return;if(canCrit&&e.exposed>t){d*=2;e.exposed=0}else if(canCrit&&perks.crit&&rnd()<perks.crit*.1)d*=2;e.hp-=d;executeTarget(e,e.big?.05:book&&evos.has('exam')?.4:.25);spark(e,d);e.hit=.14;if(e.hp<=0){fx.push({x:e.x,y:e.y,vx:72*rnd()-36,vy:-109,life:.63,eye:true});burst(e,12,'#e62452');burst(e,5,[mint,pink,'#bb75ff',gold,red][e.i]);reward(e)}}
 function reward(e,converted=false){score++;loot.push({x:e.x,y:e.y,v:e.big?18:!converted&&rnd()<.009?-1:1});if(id===13&&perks.personal&&score%8===0)cd=Math.max(0,cd-1);if(id===13&&perks.signature&&score%8===0)heal(3);if(e===boss){for(let l of loot)l.pull=true;boss=null;if(e.i===4)end(true)}}
 function explosion(p,r,palette=0){
  const duration=r>70?.56:.44
@@ -380,7 +409,13 @@ function barrage(dx,dy){
 function tick(dt){
  let p=player;t+=dt;fire-=dt;spawn-=dt;cd-=dt;buff-=dt;immune-=dt;flash-=dt;boost-=dt;
  let dx=(keys.KeyD||keys.ArrowRight?1:0)-(keys.KeyA||keys.ArrowLeft?1:0),dy=(keys.KeyS||keys.ArrowDown?1:0)-(keys.KeyW||keys.ArrowUp?1:0);if(stick){dx=stick.dx;dy=stick.dy}
- if(dx)facing=Math.sign(dx);let len=Math.max(1,Math.hypot(dx,dy))*(inBeer()?1.6:1);p.move=!!(dx||dy);p.x=clip(p.x+p.speed*dx/len*dt,55,1205);p.y=clip(p.y+p.speed*dy/len*dt,177,936);
+ const oldX=p.x,oldY=p.y;if(dx)facing=Math.sign(dx);let len=Math.max(1,Math.hypot(dx,dy))*(inBeer()?1.6:1);p.move=!!(dx||dy);p.x=clip(p.x+p.speed*dx/len*dt,55,1205);p.y=clip(p.y+p.speed*dy/len*dt,177,936);
+ if(perks.stomp){
+   timers.walked=(timers.walked||0)+Math.hypot(p.x-oldX,p.y-oldY)
+   if(timers.walked>=250){timers.walked-=250;stomp(p)}
+ }
+ if(timers.caps>=5&&!(timers.capAt>t)&&launchCap(p)){timers.caps-=5;timers.capAt=t+.14}
+ if(mode!=='play')return
  arcadeTick(dt);if(mode!=='play')return;barrage(dx,dy);if(mode!=='play')return;specialsTick(dt);if(mode!=='play')return;passives(dt);if(mode!=='play')return;
  if(eventId!==1&&spawn<=0&&enemies.length<145){spawn=(eventId===0?.33:.66)/(1+t/130);spawnVariant()}
  if(t>=120*(wave+1)&&!boss&&wave<5){wave++;add(wave===5?4:wave-1,true)}
@@ -411,13 +446,14 @@ function tick(dt){
    if(!b.back){b.back=true;b.seen.clear();b.pierce=5}
    b.a=angle(b,p);b.speed=420;if(dist(b,p)<10){b.life=0;continue}
  }
+ if(b.typ===17&&active(b.target))b.a=angle(b,b.target)
  breakable(b);b.x+=cos(b.a)*b.speed*dt;b.y+=sin(b.a)*b.speed*dt;
  for(let e of enemies)if(active(e)&&!b.seen.has(e)&&dist(b,e)<e.r+(b.typ>20?23:b.typ===2?13:5)){b.seen.add(e);
  if([0,3,12].includes(b.typ)){if(b.typ===0){mark(b,1);if(evos.has("flame"))groundFire(b,64)}if(b.typ===12&&evos.has("ice"))frost(b,84,1.4);ring(b,b.typ===3?(68):39,b.d,b.typ===3?pink:gold,b.typ===3?1:b.typ===12?2:0);if(b.typ===3&&perks.personal)frost(b,68,1.2);if(b.typ===3&&evos.has("confetti"))for(let j=0;j<6;j++)shoot(b,j*TAU/6,15,b.d*.32);if(b.typ===3&&perks.signature){let loc={x:b.x,y:b.y},rad=68;later(.22,()=>ring(loc,rad,b.d,pink,1))}
  if(b.typ===12){if(perks.personal&&!(timers.melon>t)){heal(1);timers.melon=t+1}let n=perks.signature?16:8;for(let j=0;j<n;j++)shoot(b,j*TAU/n,15,b.d*.48)}}
  else if(b.blast)ring(b,56,b.d*2,gold,4)
  else {
-   hit(e,b.d);extraImpact(b,e)
+   hit(e,b.d,true,b.typ===11);extraImpact(b,e)
    if(b.typ===13&&evos.has('magnet')){
      if(!b.paid&&!(timers.cash>t)){heal(1);timers.cash=t+1.5;b.paid=true}
      for(let l of loot)if(dist(l,e)<120)l.pull=true
@@ -425,12 +461,13 @@ function tick(dt){
  }
  if(--b.pierce<=0){if(b.typ===2&&perks.signature&&!b.back){b.life=1.01;b.pierce=1}break}}}
  shots=shots.filter(b=>b.life>0&&b.pierce>0);enemies=enemies.filter(e=>e.hp>0);
- for(let l of loot){let r=dist(l,p);if(r<p.range||l.pull||l.v>1){l.pull=true;let a=angle(l,p);l.x+=cos(a)*dt*240;l.y+=sin(a)*dt*240;if(r<12){if(l.v<0)heal(12);else xp+=l.v;l.v=0;beep(510,.035)}}}
+ for(let l of loot){let r=dist(l,p);if(r<p.range||l.pull||l.v>1){l.pull=true;let a=angle(l,p);l.x+=cos(a)*dt*240;l.y+=sin(a)*dt*240;if(r<12){if(l.v<0)heal(12);else{xp+=l.v;capVolley()}l.v=0;beep(510,.035)}}}
  loot=loot.filter(l=>l.v);if(loot.length>450)loot.shift();
  for(let f of fx){f.life-=dt;if(f.vx!=null){f.x+=f.vx*dt;f.y+=f.vy*dt;f.vy+=310*dt}}
  fx=fx.filter(f=>f.life>0);if(xp>=need&&mode==='play')level()
 }
 function projectile(b){if(b.life>1.695&&b.typ<20)return;
+ if(b.typ===17)return at(b.x,b.y,b.a,()=>pitTile(6,-3,0,37))
  if(b.typ===16)return canArt(b)
  if(b.typ===2)return badge('symbol',b.x,b.y,33,Math.PI/4)
  if(b.typ===11)return badge('book',b.x,b.y,31,b.a+t*7)
@@ -473,7 +510,7 @@ function render(){
    type('УХОДИ!',x,y+1,12,white)
  }
  for(let b of shots)projectile(b)
- for(let f of fx){if(f.ring||f.mine||f.blastFX)continue;if(f.brokenGuard)guardBreak(f);else if(f.arc){perkEffect(f)}else if(f.value){flashHit(f)}else if(f.chunk!=null){let [w,h]=sizes.mon[f.chunk][0];at(f.x,f.y,f.life*13,()=>{c.drawImage(sheets.mon,8+f.j*43,160*f.chunk+158-h*.7,34,32,-7,-7,14,14)})}else if(f.eye){dot(f.x,f.y,4,red);dot(f.x,f.y,3,white);dot(f.x+1,f.y,2,ink)}else if(f.house){let y=f.y-38-Math.max(0,f.life-.32)*270;item(15,f.x,y+49,71)}else R(f.x,f.y,f.s,f.s,f.f)}
+ for(let f of fx){if(f.ring||f.mine||f.blastFX)continue;if(f.stamp)skillStamp(f);else if(f.brokenGuard)guardBreak(f);else if(f.arc){perkEffect(f)}else if(f.value){flashHit(f)}else if(f.chunk!=null){let [w,h]=sizes.mon[f.chunk][0];at(f.x,f.y,f.life*13,()=>{c.drawImage(sheets.mon,8+f.j*43,160*f.chunk+158-h*.7,34,32,-7,-7,14,14)})}else if(f.eye){dot(f.x,f.y,4,red);dot(f.x,f.y,3,white);dot(f.x+1,f.y,2,ink)}else if(f.house){let y=f.y-38-Math.max(0,f.life-.32)*270;item(15,f.x,y+49,71)}else R(f.x,f.y,f.s,f.s,f.f)}
  c.restore();
  if(flash>0)R(0,0,W,H,'#fff8')
  hud(p);eventHUD()
@@ -481,13 +518,48 @@ function render(){
    let remain=Math.ceil(Math.max(...helpers.map(s=>s.end-t)))
    type(({7:'ЛИНАР',8:'STONES',13:'ДЫМ'})[id]+' · '+remain+' с',9,H-12,12,mint,'left')
  }
- if(eventId<0&&!notices.length)banter();if(t<2.6)type(W<450?"Веди пальцем по экрану":"Двигайся и собирай крышки",W/2,H*.80,11)
+ if(eventId<0&&!notices.length)banter();if(t<2.6)type(W<450?"Свайп — бег · двойной тап — спецприём":"Двигайся и собирай крышки",W/2,H*.80,11)
  if(stick){dot(stick.x,stick.y,24,'#17143466');let k=17/Math.max(17,Math.hypot(stick.dx,stick.dy));dot(stick.x+k*stick.dx,stick.y+k*stick.dy,9,'#ffffffaa')}
  if(buff>4.1&&eventId<0&&!notices.length){let msg=roster[id][3];tear(W/2-120,H*.23-14,240,31,ink,gold);type(msg,W/2,H*.23,Math.min(12,348/msg.length),white);type('СУПЕРСПОСОБНОСТЬ',W/2,H*.23+12,9,gold)}
  let txt=cd>0?Math.ceil(cd)+'':'★';if($('seconds').textContent!==txt){$('seconds').textContent=txt;ability.className=cd>0?'':'go';ability.ariaLabel=ability.title='Суперспособность · '+roster[id][3]}
 }
 onkeydown=e=>{keys[e.code]=1;if(e.repeat)return;if(!ready)return;if(mode==='menu'){unlock();if(e.code==='ArrowRight')select(id+1);if(e.code==='ArrowLeft')select(id-1);if(e.code==='Enter'){e.preventDefault();start()}}else if(e.code==='Escape'||e.code==='KeyP')hold();else if(e.code==='Space'&&mode==='play'){e.preventDefault();ultimate()}}
-onkeyup=e=>delete keys[e.code];const canvas=$('world');canvas.onpointerdown=e=>{if(mode==='play'){canvas.setPointerCapture(e.pointerId);stick={id:e.pointerId,x:e.clientX/S,y:e.clientY/S,dx:0,dy:0}}};canvas.onpointermove=e=>{if(stick?.id===e.pointerId){stick.dx=e.clientX/S-stick.x;stick.dy=e.clientY/S-stick.y}};canvas.onpointerup=canvas.onpointercancel=e=>{if(stick?.id===e.pointerId)stick=null}
+onkeyup=e=>delete keys[e.code];const canvas=$('world'),presses=new Map()
+let lastTap=null
+function resetTouches(){presses.clear();lastTap=null;stick=null}
+canvas.onpointerdown=e=>{
+ if(mode!=='play'||e.button!==0)return
+ canvas.setPointerCapture(e.pointerId)
+ const canTap=!stick||presses.get(stick.id)?.drag
+ if(!canTap){lastTap=null;for(let tap of presses.values())tap.block=true}
+ presses.set(e.pointerId,{x:e.clientX,y:e.clientY,time:e.timeStamp,block:!canTap})
+ if(!stick)stick={id:e.pointerId,x:e.clientX/S,y:e.clientY/S,dx:0,dy:0}
+}
+canvas.onpointermove=e=>{
+ const tap=presses.get(e.pointerId)
+ if(!tap)return
+ if(Math.hypot(e.clientX-tap.x,e.clientY-tap.y)>12&&!tap.drag){tap.drag=true;lastTap=null}
+ if(stick?.id===e.pointerId){
+   stick.dx=e.clientX/S-stick.x;stick.dy=e.clientY/S-stick.y
+ }
+}
+canvas.onpointerup=e=>{
+ const tap=presses.get(e.pointerId)
+ if(!tap)return
+ presses.delete(e.pointerId)
+ if(stick?.id===e.pointerId)stick=null
+ if(mode!=='play'||tap.block||tap.drag||e.timeStamp-tap.time>230||Math.hypot(e.clientX-tap.x,e.clientY-tap.y)>12){
+   lastTap=null;return
+ }
+ if(lastTap&&e.timeStamp-lastTap.time<=330&&Math.hypot(lastTap.x-tap.x,lastTap.y-tap.y)<=44){
+   lastTap=null;ultimate()
+ }else lastTap={x:tap.x,y:tap.y,time:e.timeStamp}
+}
+canvas.onlostpointercapture=canvas.onpointercancel=e=>{
+ if(!presses.delete(e.pointerId))return
+ if(stick?.id===e.pointerId)stick=null
+ lastTap=null
+}
 let last=0;function frame(ms){musicTick();
  let dt=Math.min(.06,(ms-last)/1000);last=ms;clock+=dt
  if(mode==='menu')lobby()

@@ -784,13 +784,27 @@ function gymTurn(p,feet,v,size){
  })
  wheel(true)
 }
-function pitArt(x,y,a,k){
- at(x,y,a,()=>{
-   c.scale(k,k)
-   for(let i=0;i<38;i++){
-     let r=6+i*1.25,u=i*.45,X=r*cos(u),Y=r*sin(u)
-     dot(X,Y,8,ink);dot(X,Y,5,i%3?'#a446b6':pink);R(X-2,Y-3,4,3,white)
+function pitTile(n,x,y,w){
+ c.drawImage(sheets.pit,n%3*112,Math.floor(n/3)*112,112,112,Math.round(x-w/2),Math.round(y-w/2),Math.round(w),Math.round(w))
+}
+function pitArt(x,y,age,icon=false){
+ const n=icon?2:age<.11?0:age<.24?1:age>1.86?5:2+Math.floor(age*10)%3
+ if(icon)return pitTile(n,x,y,66)
+ at(x,y,0,()=>{
+   for(let j=0;j<20;j++){
+     let v=(age*1.35+j*.277)%1,r=132-86*v,a=j*2.4-v*1.9
+     at(cos(a)*r,sin(a)*r,a-.6,()=>{
+       R(-6,-3,13,6,ink);R(-5,-1,10,3,j%3?pink:mint);R(-4,-1,4,2,white)
+     })
    }
-   dot(0,0,13,ink);dot(0,0,6,gold);R(-2,-4,4,8,ink)
+   c.scale(1,.83)
+   pitTile(n,0,0,180)
+ })
+}
+function skillStamp(f){
+ at(f.x,f.y,0,()=>{
+   c.globalAlpha=Math.min(1,f.life*6)
+   if(f.stamp===8)pitTile(8,0,-(.42-f.life)*52,42)
+   else pitTile(7,0,12-Math.max(0,f.life-.22)*420,81)
  })
 }

@@ -1,5 +1,5 @@
 // Each encounter owns its warnings, impacts and lingering hazards.
-const bossNames=['Бочковой мозг','Крылатый посикун','Прораб апокалипсиса','Двуглавый голубь','Король непрочитанных']
+const bossNames=['Бочковой мозг','Крылатый посикун','Гигахрущ','Двуглавый голубь','Король непрочитанных']
 const bossCues=['Пиво замедляет!','Пикирование!','Берегись бетона!','Стая с двух сторон!','Новые сообщения!']
 function inBeer(){
  return boss&&active(boss)&&boss.i===0&&eventId!==1&&eventId!==3&&boss.cast?.marks.some(m=>m.fired&&t<m.due+3.4&&dist(m,player)<m.r)

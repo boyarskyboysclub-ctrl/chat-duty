@@ -7,6 +7,7 @@ const happenings=[
 ]
 const ingredients={construction:'flame',static:'arc',confetti:'fan',print:'ice',encore:'fan',bulbs:'arc',chorus:'fan',viral:'crit',grid:'arc',exam:'finish'}
 const pairs={
+ returnable:['caps','magnet'],aftershock:['stomp','spikes'],
  mine:['mine','orb'],guard:['guard','spikes'],
  thursday:['waist','fan'],carousel:['waist','wave'],inferno:['pit','flame'],vacuum:['pit','magnet'],
  expose:['flashbulb','crit'],short:['flashbulb','arc'],permafrost:['ice','mine'],coil:['orb','arc']
@@ -16,6 +17,8 @@ function hasPart(k){return k==='wave'?aoe>0:k==='orb'?orb>0:!!perks[k]}
 function requirements(k){return pairs[k]||[ingredients[k]||k]}
 function nextPart(k){return requirements(k).filter(x=>!hasPart(x))}
 const newCombos=[
+ ['returnable','Рикошет + Магнит','Сдай тару','Крышка бьёт до 5 разных врагов вместо 3. До 110 урона за один запуск.'],
+ ['aftershock','Топот + Шипы','Второй ботинок','Через 0,35 с на месте топота проходит второй удар на 25 урона в радиусе 125.'],
  ['thursday','Диск здоровья + Залп','Пивной четверг','Раз в 3 с в начале оборота разлетаются 6 банок пива. Каждая бьёт одну цель на 12 урона. Обычный залп остаётся.'],
  ['carousel','Диск здоровья + Ударная волна','Единственная доступная карусель','На половине оборота раз в 3 с проходит ещё одна волна. Она наносит 24 урона в радиусе 120 и отбрасывает обычных врагов на 42.'],
  ['inferno','Воронка + Огонь','Адский слэм','На месте воронки остаётся огонь на 2,6 с. По 12 урона каждые 0,34 с.'],
@@ -84,7 +87,7 @@ const combos=[
  [8,'chorus','Слова + залп','Бэк-вокал','При попадании вылетает копия слова. Она пробивает до двух целей и наносит каждой 60% урона исходного слова.'],
  [9,'viral','Твит + критический удар','Залетело','Шанс 20% взорвать обычный твит. Ещё 16 урона в радиусе 46.'],
  [10,'grid','Флаг + молния','Сделано в Китае','При попадании флага разряд бьёт ближайшего соседа в радиусе 90 на 50% урона флага.'],
- [11,'exam','Учебник + добивание','На пересдачу','Учебник добивает обычных врагов ниже 33% HP'],
+ [11,'exam','Учебник + добивание','На пересдачу','Учебник добивает обычных врагов при 40% HP и ниже. Для боссов порог остаётся 5%.'],
  [0,'flame','Пиво + огонь','Коктейль Молотова','Лужа на 2,6 с наносит 12 урона каждые 0,34 с в радиусе 64.'],
  [null,'mine','Мина + Орбита','Самонаводящиеся мины','Взведённая мина преследует ближайшую цель в радиусе 330 со скоростью 108 в секунду.'],
  [4,'arc','Макс + молния','Электрический пинчер','Укус запускает цепь до 3 разрядов по 28 урона. Дальность скачка 160.'],
@@ -102,6 +105,7 @@ function recipeDone(k,picked=''){
  return requirements(k).every(x=>x===picked||hasPart(x))
 }
 const combatTips={
+ returnable:'Крышка бьёт до 5 врагов',aftershock:'Топот бьёт второй раз через 0,35 с',
  thursday:'6 банок пива по 12 урона',
  carousel:'Пол-оборота — волна на 24 с толчком',
  inferno:'Воронка оставляет огонь на 2,6 с',
@@ -119,7 +123,7 @@ const combatTips={
  chorus:'У слов появилось эхо с 60% урона',
  viral:'Шанс взрыва твита — 20%',
  grid:'Сосед получает половину урона флага',
- exam:'Учебник добивает при HP ниже 33%',
+ exam:'Учебник добивает при HP до 40%',
  flame:'Пиво оставляет огонь на 2,6 с',
  mine:'Мины сами преследуют врагов',
  arc:'Макс даёт до 3 разрядов по 28',
@@ -192,7 +196,7 @@ function angryTarget(e){
  return e.foe||player
 }
 function drawGroundFX(){
- for(let o of pits)pitArt(o.x,o.y,-t*4,1.22)
+ for(let o of pits)pitArt(o.x,o.y,2+t-o.end)
  for(let h of patches)if(h.x>camX-100&&h.x<camX+viewW+100&&h.y>camY-100&&h.y<camY+viewH+100)fireArt(h)
 }
 function eventHUD(){
@@ -275,7 +279,7 @@ function pixelTitle(txt){
 }
 function recipeList(){
  const list=recipes().sort((a,b)=>nextPart(a[1]).length-nextPart(b[1]).length)
- return '<div class="recipes"><b>СИНЕРГИИ · '+evos.size+' / '+list.length+'</b><small>Достаточно взять каждый навык один раз, в любом порядке. Оружие героя уже есть. Урон указан до бонусов героя.</small>'+list.map(([who,k,req,name,desc])=>{
+ return '<div class="recipes"><b>СИНЕРГИИ · '+evos.size+' / '+list.length+'</b>'+executionStats()+'<small>Достаточно взять каждый навык один раз, в любом порядке. Оружие героя уже есть. Урон указан до бонусов героя.</small>'+list.map(([who,k,req,name,desc])=>{
    const keys=pairs[k]||[null,ingredients[k]||k]
    const missing=nextPart(k)
    const parts=req.split(' + ').map((n,i)=>!keys[i]||hasPart(keys[i])?'<i>'+n+'</i>':n)
@@ -300,7 +304,8 @@ function perkCard(u){
    c.imageSmoothingEnabled=false
    if(index===-1)put(portraits[id],32,32,1)
    else if(index===18)waistArt(32,36,-.18,1.2,true)
-   else if(index===19)pitArt(32,32,0,.49)
+   else if(index===19)pitArt(32,32,0,true)
+   else if(index===16||index===21||index===22)pitTile(index===16?8:index-15,32,32,62)
    else if(index===20){put(soundCel(8,true),32,32,.38);punkIcon(8,32,32,32)}
    else if(index===17)riot(2,32,32,62)
    else if(index===5)riot(13,32,32,72)
@@ -312,7 +317,7 @@ function perkCard(u){
    else punkIcon(icon,32,32,58)
  })
  const unlocked=recipes().filter(([,v])=>!evos.has(v)&&recipeDone(v,k))
- let tag=index===-1?'Талант · '+roster[id][0]:['Урон','Скорострельность','Магнит','Скорость','Здоровье','Орбита','Ударная волна','Критический удар','Щит','Мина','Заморозка','Молния','Залп','Лечение','Перезарядка','Шипы','Добивание','Огонь','Диск здоровья','Воронка','Вспышка'][index]
+ let tag=index===-1?'Талант · '+roster[id][0]:['Урон','Скорострельность','Магнит','Скорость','Здоровье','Орбита','Ударная волна','Критический удар','Щит','Мина','Заморозка','Молния','Залп','Лечение','Перезарядка','Шипы','Добивание','Огонь','Диск здоровья','Воронка','Вспышка','Рикошет','Топот'][index]
  const note=preview(k)
  return ['<span><strong>'+n.replace(/^★ /,'')+'</strong><b>'+tag+'</b><small>'+d+'</small>'+note+'</span>', ()=>{f();upAt=t;evolve();beep(552);ui('play')},canvas,unlocked.length?'fusion':index===-1?'talent':'perk']
 }
