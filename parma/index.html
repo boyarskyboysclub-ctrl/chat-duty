@@ -43,7 +43,7 @@ button{position:fixed;top:61%;left:10%;width:80%;font-size:min(5vw,3.6vh);paddin
 @media(orientation:landscape){#pad header{position:absolute;left:7%;top:30%}#pad footer{width:32%;right:2%;bottom:42%}#well{width:35vh}}
 </style>
 <canvas id="game"></canvas>
-<section id="menu"><div id="streak"></div><div id="hero" aria-hidden="true"></div><div id="copy"><small><img class="crest" src="art/crest.png" alt="Бетсити Парма">БЕТСИТИ ПАРМА<br>ПЕРМЬ</small><h1 id="headline">БРОСОК<br><em>НА КУБЕ</em></h1><p id="desc">30 секунд на площадке.<br>Сколько забьёшь Менни?</p><button id="go" hidden>Играть</button></div><div id="card"><div id="qr">Подключаем куб…</div><p>Сканируй и жми «Играть»</p></div></section>
+<section id="menu"><div id="streak"></div><div id="hero" aria-hidden="true"></div><div id="copy"><small><img class="crest" src="art/crest.png" alt="Бетсити Парма">БЕТСИТИ ПАРМА<br>ПЕРМЬ</small><h1 id="headline">БРОСОК<br><em>НА КУБЕ</em></h1><p id="desc">Телефон — твой геймпад.<br>На броски — 30 секунд.</p><button id="go" hidden>Играть</button></div><div id="card"><div id="qr">Подключаем куб…</div><p>Сканируй QR и жми «Играть»</p></div></section>
 <div id="tools"><a href="?solo" target="_blank">Тренировка</a><a id="wide">На весь экран</a></div><section id="pad" hidden><header><img class="crest" src="art/crest.png" alt="">ПАРМА</header><div id="well"><div id="knob"></div></div><footer><span id="hint">ТЯНИ ВНИЗ</span>СМОТРИ НА КУБ</footer></section><div id="alert" hidden>Восстанавливаем связь…</div>
 <script>
 const $=i=>document.getElementById(i),canvas=$('game'),c=canvas.getContext('2d',{alpha:false,desynchronized:true}),menu=$('menu'),go=$('go'),desc=$('desc'),qr=$('qr'),warn=$('alert')
