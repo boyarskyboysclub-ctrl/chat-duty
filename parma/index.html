@@ -73,7 +73,7 @@ const pair=location.hash.match(/^#(cube|mc)-([a-f0-9]{32})$/)
 const solo=false,host=pair?.[1]==='cube',presenter=pair?.[1]==='mc',phone=/^#0[a-f0-9]{80}$/.test(location.hash),invalid=!host&&!presenter&&!phone
 document.body?.classList.add(presenter?'presenter':'player')
 const now=()=>performance.now()/1000,rand=()=>Array.from(crypto.getRandomValues(new Uint8Array(12)),v=>v.toString(16).padStart(2,'0')).join('')
-let scale,ox,oy,bg,active=false,finish=0,drag=null,start=0,last=0,client,ready=false,owner='',room='',me=rand(),seen=0,wait=0,remote=0,serial=0,round=0
+let scale,ox,oy,bg,active=false,finish=0,drag=null,start=0,last=0,client,ready=false,owner='',room='',me=rand(),seen=0,remote=0,serial=0,round=0
 const gold='#ff853a',navy='#142449',blue='#394f87',white='#f6f5f2',orange='#ff6516'
 function fresh(){return {x:200,y:463,r:42,p:0,dx:0,dy:0,t:0,n:0,pts:0,left:30,bx:200,by:465,pose:0,flash:0,msg:0,id:0,z:0,vx:0,vy:0,vz:0,spin:0,omega:0,bump:0,contacts:0,kind:0,residue:0}}
 let s=fresh()
@@ -676,7 +676,7 @@ function measurePaint(){
 }
 function begin(){
  resetLink();heard="";epoch=0;paused=requested=resuming=false;pauseUI()
- menu.hidden=$('tools').hidden=true;active=true;finish=0;s=fresh();start=last=seen=now();serial=0;wait=0;drag=null
+ menu.hidden=$('tools').hidden=true;active=true;finish=0;s=fresh();start=last=seen=now();serial=0;drag=null
  if(phone){pad.hidden=false;padState(false);transmit({type:"pong",echo:0},true)}
 }
 function done(){
@@ -743,10 +743,10 @@ document.addEventListener?.('keydown',e=>{
  if(e.code==='Space'||e.code==='Enter'){e.preventDefault();startCube()}
 })
 
-if(phone){desc.textContent='Подключаем геймпад…';if(!['13'].includes(new URLSearchParams(location.search).get('v'))){rejected=true;desc.textContent='Код устарел. Попроси новый у ведущего.'}}
+if(phone){desc.textContent='Подключаем геймпад…';if(!['13','14'].includes(new URLSearchParams(location.search).get('v'))){rejected=true;desc.textContent='Код устарел. Попроси новый у ведущего.'}}
 if(presenter){$('headline').innerHTML='КОД<br><em>ИГРОКА</em>';desc.textContent='Ждём подключения куба.'}
 if(invalid)desc.textContent='Для подключения отсканируй новый QR-код у ведущего.'
-const brokers=['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt','wss://mqtt.eclipseprojects.io:443/mqtt']
+const brokers=['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt','wss://mqtt.eclipseprojects.io:443/mqtt','wss://mqtt.iotbhai.io:443/','wss://test.mosquitto.org:8081/mqtt']
 let broker=0,base='',topic='',peer='',heartbeat=0
 let broadcasterKey,board='',lastBroadcast=-100,liveCode='',lastSignal=-1,highest=0
 let reserved=false,seatTime=0,lastSeat=-100,lockedIn=false,starting=false,launchAt=0
@@ -789,7 +789,7 @@ async function displayCode(buf){
 function makeQR(){
  if(!presenter||!liveCode||!window.qrcode)return
  const q=qrcode(0,'M')
- q.addData(location.origin+location.pathname+'?v=13#'+liveCode);q.make()
+ q.addData(location.origin+location.pathname+'?v=14#'+liveCode);q.make()
  qr.innerHTML=q.createSvgTag({cellSize:6,margin:24,scalable:true})
 }
 function cubeUI(){
@@ -810,7 +810,7 @@ function startCube(){
 }
 function claim(){
  if(!phone||active||rejected)return
- saveSeat();reserved=true;confirmed=true;wait=0;lastSeat=now()
+ saveSeat();reserved=true;lastSeat=now()
  go.hidden=true;warn.hidden=true
  desc.textContent='Геймпад подключён. Жди старта на кубе.'
  send({type:'seat',to:peer})
@@ -830,15 +830,16 @@ function stageClock(){
 }
 
 const relays=new Set(),recent=new Set()
-let mid=crypto.getRandomValues(new Uint32Array(1))[0],confirmed=false,lastCheck=-100,rejected=false,attempt=0
-function checkLink(){
- if(!phone||!ready||active||wait||confirmed||rejected||now()-lastCheck<.32)return
+let mid=crypto.getRandomValues(new Uint32Array(1))[0],lastCheck=-100,rejected=false
+function checkLink(force=false){
+ if(!phone||!ready||active||reserved||rejected||(!force&&now()-lastCheck<.85))return
+ if(lastCheck===-100)saveSeat()
  lastCheck=now()
- send({type:'check',stamp:lastCheck})
+ send({type:'join'})
 }
 function decline(){
  saveSeat(true)
- confirmed=false;reserved=false;rejected=true;wait=0;go.hidden=true
+ reserved=false;rejected=true;go.hidden=true
  warn.hidden=true;desc.textContent='Код уже использован. Попроси новый у ведущего.'
  for(const cl of relays)cl.end?.(true)
 }
@@ -890,10 +891,6 @@ function receive(buf,fast=false,route=0){
  if(m.type==='busy'&&!active&&!reserved){decline();return}
  if(m.type==='expired'&&m.me===peer){if(active)stopPad();else decline();return}
  if(m.room!==room||rejected)return
- if(m.type==='available'&&!active&&!wait&&!reserved){
- confirmed=true;warn.hidden=true;attempt=wait=now()
- send({type:'join'})
- }
  if(m.type==='held'&&!active&&!reserved){peer=m.me;seen=now();claim()}
  if(m.type==='seated'&&reserved&&m.me===peer){recovered=false;seen=now();warn.hidden=true;desc.textContent='Геймпад подключён. Жди старта на кубе.'}
  if(m.type==='expired'&&!active){decline();return}
@@ -945,9 +942,7 @@ setInterval(()=>{
  
  }
  if(host&&active&&now()-heartbeat>.4){heartbeat=now();feedback()}
- if(phone&&!active&&!confirmed&&!wait&&!rejected&&now()-lastCheck>2.5)checkLink()
- if(wait&&now()-attempt>1.3&&ready){attempt=now();send({type:'join'})}
- if(wait&&now()-wait>6){wait=0;confirmed=false;desc.textContent='Ждём ответа куба…'}
+ if(phone&&!active&&!reserved&&!rejected)checkLink()
 },65)
 let localStage=null,stampCounter=0,lastPull=-100,disconnectedAt=now(),startedAt=now(),lastHeal=0
 const links=new Map()
@@ -975,6 +970,19 @@ function netStatus(){
  }
  return
  }
+ if(phone&&!active&&!reserved){
+ warn.hidden=true
+ if(t-startedAt>5){
+ desc.textContent=globalThis.navigator?.onLine===false?'Нет интернета. Ждём сеть…':ready?'Ждём ответ куба. Повторяем подключение…':'Ищем доступный канал связи…'
+ go.hidden=false;go.textContent='Повторить подключение'
+ if(t-lastHeal>10&&ready){
+ lastHeal=t
+ const list=[...links.values()].filter(x=>x.cl?.connected)
+ if(list.length)list[broker++%list.length].restart()
+ }
+ }
+ return
+ }
  if(paused){warn.hidden=true;return}
  if(!ready&&t-disconnectedAt>4&&t-fastAt>2){
  warn.textContent='Нет связи с сетью. Переподключаемся…';warn.hidden=false
@@ -984,6 +992,56 @@ function repair(silent=false){
  for(const slot of links.values()){
  if(!slot.cl||!slot.cl.connected||silent)slot.restart()
  }
+}
+// Minimal MQTT 3.1.1 clean session, QoS 0. Works without a CDN or web workers.
+function socketClient(url,opts){
+ const ws=new WebSocket(url,'mqtt'),handlers={},subs=new Map(),decoder=new TextDecoder()
+ let seq=0,buf=new Uint8Array(),rx=now(),ended=false
+ ws.binaryType='arraybuffer'
+ const word=n=>[n>>8,n&255],field=str=>{const b=encoder.encode(str);return [...word(b.length),...b]}
+ function packet(type,bytes){
+ if(ended||ws.readyState!==1)return
+ const header=[type]
+ let n=bytes.length
+ do{const digit=n%128;n=Math.floor(n/128);header.push(digit|(n?128:0))}while(n)
+ ws.send(Uint8Array.from([...header,...bytes]))
+ }
+ const cl={connected:false,stream:{socket:ws},
+ on(k,f){handlers[k]=f},
+ subscribe(key,cb){subs.set(++seq,cb);packet(130,[...word(seq),...field(key),0])},
+ publish(key,msg){packet(48,[...field(key),...encoder.encode(msg)])},
+ end(){if(ended)return;ended=true;clearInterval(timer);cl.connected=false;ws.close()}}
+ function fail(){if(!ended){cl.end();handlers.close?.()}}
+ const timer=setInterval(()=>{if(now()-rx>16)fail();else if(cl.connected)packet(192,[])},5000)
+ ws.onerror=ws.onclose=fail
+ ws.onopen=()=>packet(16,[...field('MQTT'),4,2,0,15,...field(opts.clientId)])
+ ws.onmessage=e=>{
+ if(ended)return
+ const chunk=new Uint8Array(e.data)
+ if(buf.length+chunk.length>131072)return fail()
+ buf=buf.length?new Uint8Array([...buf,...chunk]):chunk
+ while(buf.length>=2&&!ended){
+ let i=1,n=0,b
+ do{
+ if(i>4)return fail()
+ if(i>=buf.length)return
+ b=buf[i++];n+=(b&127)*128**(i-2)
+ }while(b&128)
+ if(n>65536)return fail()
+ if(i+n>buf.length)return
+ const type=buf[0],p=buf.subarray(i,i+n),id=p[0]*256+p[1]
+ buf=buf.subarray(i+n);rx=now()
+ if(type===32){
+ if(n!==2||p[1]!==0)return fail()
+ cl.connected=true;handlers.connect()
+ }else if(type===144){
+ const cb=subs.get(id);subs.delete(id);cb?.(null,[{qos:p[2]??128}])
+ }else if(type===48&&id>0&&id+2<=n){
+ handlers.message(decoder.decode(p.subarray(2,id+2)),decoder.decode(p.subarray(id+2)))
+ }
+ }
+ }
+ return cl
 }
 function connect(){
  brokers.forEach((url,index)=>{
@@ -996,14 +1054,13 @@ function connect(){
  if(ready&&!relays.size)disconnectedAt=now()
  ready=relays.size>0
  if(host)cubeUI()
- if(!ready&&phone&&!reserved&&!active)confirmed=false
  try{cl.end(true)}catch{}
  if(!rejected)slot.timer=setTimeout(open,Math.min(12000,700*2**Math.min(slot.tries++,4))+Math.random()*450)
  }
  function open(){
  if(slot.cl||rejected)return
  let cl
- try{cl=mqtt.connect(url,{clientId:'pb'+rand().slice(0,18),reconnectPeriod:0,connectTimeout:6000,queueQoSZero:false,keepalive:10,resubscribe:false})}
+ try{cl=socketClient(url,{clientId:'pb'+rand().slice(0,18)})}
  catch{slot.timer=setTimeout(open,4000);return}
  slot.cl=cl
  slot.limit=setTimeout(()=>lost(cl),10500)
@@ -1025,8 +1082,7 @@ function connect(){
  if(host){cl.subscribe(board,()=>{});cubeUI();broadcast()}
  else if(presenter){lastPull=-100;pull()}
  else if(reserved||active&&paused)send({type:'seat',to:peer})
- else if(wait)send({type:'join'})
- else if(!active&&!confirmed)checkLink()
+ else if(!active)checkLink(true)
  })
  })
  }
@@ -1036,17 +1092,23 @@ function connect(){
  }
  open()
  })
- setTimeout(()=>{if(phone&&!active&&!rejected&&!confirmed){warn.hidden=false;warn.textContent='Нет связи с кубом. Проверь интернет или попроси новый код.'}},10000)
+ if(phone)go.onclick=()=>{
+ if(rejected||active||reserved)return
+ startedAt=now();go.hidden=true;warn.hidden=true;desc.textContent='Подключаем геймпад…'
+ repair();checkLink(true)
+ }
 }
 function resume(){
  if(document.hidden||invalid||rejected)return
  if(host){resize();broadcast()}
  if(presenter){lastPull=-100;pull()}
+ if(phone&&!active&&!reserved)checkLink(true)
  if(phone&&(reserved||active&&paused))send({type:'seat',to:peer})
  if(!ready)repair()
 }
 window.addEventListener?.('offline',()=>{if(host)freeze();else if(phone)holdPad()})
-window.addEventListener?.('online',()=>{repair();resume()})
+window.addEventListener?.('online',()=>{repair(true);resume()})
+globalThis.navigator?.connection?.addEventListener?.('change',()=>{if(!rejected&&!document.hidden){repair();resume()}})
 document.addEventListener?.('visibilitychange',()=>{if(phone&&document.hidden)holdPad()})
 document.addEventListener?.('visibilitychange',resume)
 window.addEventListener?.('focus',resume)
@@ -1067,14 +1129,15 @@ async function boot(){
  if(phone){let h=location.hash.slice(1);base=h.slice(1,25);room=h.slice(25,49);secret=h.slice(49)
  try{
  const saved=JSON.parse(sessionStorage.getItem(saveKey))
- if(saved&&[saved.me,saved.peer].every(x=>/^[a-f0-9]{24}$/.test(x))){
- me=saved.me;peer=saved.peer;reserved=confirmed=recovered=true;seen=now()
+ if(saved&&/^[a-f0-9]{24}$/.test(saved.me)&&!saved.peer)me=saved.me
+ else if(saved&&[saved.me,saved.peer].every(x=>/^[a-f0-9]{24}$/.test(x))){
+ me=saved.me;peer=saved.peer;reserved=recovered=true;seen=now()
  desc.textContent='Восстанавливаем подключение…'
  }
  }catch{}
  }
  topic='parma59/v13/'+base+'/'
- load('mqtt@5.10.3/dist/mqtt.min.js',connect)
+ connect()
 }
 boot().catch(()=>{desc.textContent='Не удалось подключиться. Обнови страницу.'})
 if(host){requestAnimationFrame(tick);loadArt();resize()}
