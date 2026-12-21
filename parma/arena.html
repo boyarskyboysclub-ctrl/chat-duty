@@ -560,7 +560,7 @@ async function displayCode(buf){
 function makeQR(){
  if(!presenter||!liveCode||!window.qrcode)return
  const q=qrcode(0,'M')
- q.addData(location.origin+location.pathname+'?v=19#'+liveCode);q.make()
+ q.addData(location.origin+location.pathname+'?v=20#'+liveCode);q.make()
  qr.innerHTML=q.createSvgTag({cellSize:6,margin:24,scalable:true})
 }
 function load(lib,cb){
@@ -654,6 +654,68 @@ function choose(c){
  if(c!==direct&&c?.up)main=c
  if(c!==route){route=c;via=routeName(c);logEvent('Маршрут '+via)}
 }
+// Round-trip checks have their own message type and sequence space.
+// Only a matching echo on the same connection is a measurement.
+let testing=false,deadline=0,picked='',testSeq=0
+const trials=new Map(),unanswered=new Map()
+function measurePaths(t){
+ if(!testing)return
+ const candidates=[...connections.values()].filter(c=>c.up)
+ if(dc?.readyState==='open')candidates.push(direct)
+ for(const c of candidates){
+ if(!trials.has(c))trials.set(c,{times:[],sent:0,at:-100})
+ const trial=trials.get(c)
+ if(t>=deadline||trial.sent>=3||t-trial.at<.36)continue
+ trial.at=t;trial.sent++
+ const token=++testSeq
+ unanswered.set(token,{c,t:now()})
+ sendPacket(Uint8Array.of(9,token>>8,token),c)
+ }
+ if(t<deadline)return
+ testing=false
+ unanswered.clear();probes.clear()
+ // A single fast reply does not beat a route with repeatable measurements.
+ const ranked=candidates.filter(c=>trials.get(c).times.length).sort((a,b)=>{
+ const x=trials.get(a),y=trials.get(b)
+ return Number(x.times.length<2)-Number(y.times.length<2)||score(a)-score(b)||y.times.length-x.times.length
+ })
+ const winner=ranked[0]||route||main
+ const backup=ranked.find(c=>c!==direct)
+ if(backup)main=backup
+ if(winner){
+ choose(winner)
+ if(winner===direct)fastAt=t
+ if(ranked.length){rtt=score(winner);picked=via+' • '+rtt+' мс'}
+ else picked=via+' • без замеров'
+ logEvent('Выбор '+picked)
+ }
+ // Preserve the measured order when looking for a replacement after a loss.
+ const priority=ranked.filter(c=>c!==direct).map(c=>c.index)
+ order.splice(0,order.length,...priority,...order.filter(i=>!priority.includes(i)))
+ desc.textContent='Подтверждаем подключение…'
+ probe()
+}
+function score(c){
+ const values=[...trials.get(c).times].sort((a,b)=>a-b)
+ const i=Math.floor(values.length/2)
+ return values.length%2?values[i]:Math.round((values[i-1]+values[i])/2)
+}
+function testEcho(a,c,id){
+ if(a.length!==3)return
+ if(host){
+ if(owner!==id||active||finish)return
+ seen=now()
+ sendPacket(a,c)
+ if(!pc&&now()-rtcAt>5)rtc().catch(()=>logEvent('RTC недоступен'))
+ return
+ }
+ const token=wordAt(a,1),entry=unanswered.get(token)
+ if(!testing||!entry||entry.c!==c)return
+ unanswered.delete(token)
+ const ms=Math.round(1000*(now()-entry.t))
+ trials.get(c).times.push(ms)
+ seen=now()
+}
 function openRoute(index){
  if(connections.has(index)||rejected)return
  const slot=channels[index]
@@ -702,6 +764,7 @@ function openRoute(index){
  if(!main?.up)main=cl
  if(host){cubeUI();broadcast(cl)}
  else if(presenter){if(lastSignal<0||now()-lastSignal>5)pull(cl)}
+ else if(testing)measurePaths(now())
  else if(!route||now()-seen>2.4)probe(cl)
  })
  })
@@ -715,6 +778,7 @@ function scan(t){
  for(const i of order)if(!connections.has(i)&&!(channels[i].after>t)){openRoute(i);break}
  return
  }
+ if(testing)return
  const age=t-(presenter?Math.max(lastSignal,startedAt):Math.max(seen,startedAt))
  if(age>(presenter?7:reserved?3.7:2.4)&&t-(scan.tested??-10)>1.35){
  scan.tested=t
@@ -752,6 +816,7 @@ async function sendPacket(frame,c=route,to=owner,k=key){
  if(c===direct&&dc?.readyState==='open'&&dc.bufferedAmount<2048){
  try{dc.send(frame);counter.tx++;counter.up+=frame.length;return}catch{}
  }
+ if(frame[0]===9&&!c?.up)return
  if(!c?.up)c=main
  if(!c?.up)return
  if(frame[0]===2&&c.stream?.socket?.bufferedAmount>1024)return
@@ -783,7 +848,7 @@ function closeRTC(){
 function wire(ch,p){
  if(pc!==p)return
  dc=ch;ch.binaryType='arraybuffer'
- ch.onopen=()=>{if(dc===ch&&phone)probe(direct)}
+ ch.onopen=()=>{if(dc===ch&&phone&&testing)measurePaths(now())}
  ch.onmessage=e=>{
  if(dc!==ch||!(e.data instanceof ArrayBuffer))return
  const frame=new Uint8Array(e.data);counter.rx++;counter.down+=frame.length
@@ -828,7 +893,7 @@ function emit(a,c=route){
  sendPacket(a,c)
 }
 function probe(c=route){
- if(!phone||rejected||!key)return
+ if(!phone||rejected||!key||testing)return
  lastProbe=now()
  emit(frame(restored?6:resuming?5:drag&&active?8:reserved||active?7:1),c)
 }
@@ -847,6 +912,7 @@ function feedback(echo=0,c=route){
 function receive(a,c,id){
  if(!a.length||rejected)return
  const t=now(),op=a[0]
+ if(op===9){testEcho(a,c,id);return}
  if(op===20){
  if(c!==direct&&(host?owner===id:reserved||active))rtc({type:host?'answer':'offer',sdp:decoder.decode(a.subarray(1))}).catch(()=>logEvent('Ошибка WebRTC'))
  return
@@ -862,7 +928,7 @@ function receive(a,c,id){
  if(finish){feedback(seq,c);return}
  if(op===6&&active&&a[3]===epoch&&!paused&&newer(seq,remote))freeze('reload')
  if(op===1||op===6){
- if(!active){seen=t;choose(c)}
+ if(!active&&!lockedIn){seen=t;choose(c)}
  feedback(seq,c)
  return
  }
@@ -874,7 +940,7 @@ function receive(a,c,id){
  if(t-at<5)lastAck=t
  if(!lockedIn){
  lockedIn=true;cubeUI()
- rtc().catch(()=>logEvent('RTC недоступен'))
+ if(!pc&&now()-rtcAt>5)rtc().catch(()=>logEvent('RTC недоступен'))
  }
  }
  if(!active){seen=t;choose(c);remote=seq;feedback(seq,c);return}
@@ -913,6 +979,7 @@ function receive(a,c,id){
  if(op!==10||a.length!==11)return
  const num=wordAt(a,5),echo=wordAt(a,7)
  if(!newer(num,lastState))return
+ if(a[1]===0&&reserved&&(testing||picked&&!probes.has(echo)&&c!==route))return
  lastState=num
  if(probes.has(echo)){sample(1000*(t-probes.get(echo)));probes.delete(echo)}
  if(c===direct)fastAt=t
@@ -924,9 +991,16 @@ function receive(a,c,id){
  const first=!reserved
  reserved=true;restored=false;remember();go.hidden=true
  desc.textContent='Геймпад подключён. Жди старта на кубе.'
- if(first){logEvent('Место подтверждено');probe()}
+ if(first){
+ logEvent('Место подтверждено')
+ testing=true;deadline=t+3.2
+ desc.textContent='Выбираем самый быстрый канал…'
+ for(const i of order)openRoute(i)
+ measurePaths(t)
+ }
  return
  }
+ testing=false
  const firstLive=!active
  if(firstLive){
  active=true;reserved=false;menu.hidden=true;pad.hidden=false;go.hidden=true
@@ -993,7 +1067,7 @@ function stopPad(reason='Раунд окончен'){
 function cubeUI(){
  if(!host||active||finish)return
  go.hidden=!owner;go.disabled=!lockedIn||now()-seen>5;go.textContent='Начать игру'
- desc.textContent=owner?(go.disabled?'Подключаем геймпад…':'Игрок подключён'):main?.up?'Ждём игрока • 30 секунд на броски':'Подключаем куб…'
+ desc.textContent=owner?(go.disabled?'Проверяем связь с геймпадом…':'Игрок подключён'):main?.up?'Ждём игрока • 30 секунд на броски':'Подключаем куб…'
  $('renew').textContent=owner?'Сбросить игрока':'Обновить код'
 }
 function startCube(){
@@ -1060,9 +1134,11 @@ function report(){
  const os=diag.version||u.match(/Android [\d.]+|(?:iPhone )?OS [\d_]+/i)?.[0]||'—'
  const browser=u.match(/(?:SamsungBrowser|YaBrowser|EdgA|Firefox|FxiOS|CriOS|OPR)\/[\d.]+/i)?.[0]||u.match(/(?:Chrome|Version)\/[\d.]+/)?.[0]||'—'
  const avg=pings.length?Math.round(pings.reduce((a,b)=>a+b)/pings.length):'—'
- return ['ПАРМА v19 • '+new Date().toISOString()+' • '+(rejected?'завершено':paused?'пауза':active?'игра':reserved?'ожидание старта':'подключение'),
+ return ['ПАРМА v20 • '+new Date().toISOString()+' • '+(rejected?'завершено':paused?'пауза':active?'игра':reserved?'ожидание старта':'подключение'),
  os+' • '+(diag.model||'—')+' • '+browser,networkInfo()+' • '+Math.round(t-startedAt)+' с • QR '+(diag.tag||'—'),
  'Маршрут '+via+' • RTC '+(pc?.connectionState||'—')+' • ответ '+(seen?(t-seen).toFixed(1)+' с назад':'—'),
+ 'Выбор перед стартом '+(picked||'—'),
+ ...Array.from(trials,([c,x])=>routeName(c)+' • RTT до куба '+(x.times.length?score(c)+' мс ('+x.times.join(', ')+')':'нет ответа')+' • '+x.times.length+'/'+x.sent),
  'RTT среднее / макс. '+avg+' / '+(pings.length?Math.max(...pings):'—')+' мс',
  'Сообщений ↑ '+counter.tx+' ↓ '+counter.rx+' • байт без заголовков ↑ '+counter.up+' ↓ '+counter.down,
  'Бросков '+counter.shots+' • повторов команд '+counter.retries+' • пауз '+counter.pauses,
@@ -1130,6 +1206,7 @@ function cycle(){
  }
  const age=t-Math.max(seen,startedAt)
  if(!active&&!reserved&&age>5){desc.textContent='Ищем куб… Проверь, что у ведущего открыт этот QR.';go.hidden=false;go.textContent='Повторить подключение'}
+ if(testing){measurePaths(t);return}
  if(reserved&&age>4)desc.textContent='Восстанавливаем связь. Место за тобой.'
  if((reserved||active)&&age>=3.2&&lossAt===null){counter.drops++;lossAt=seen;logEvent('Куб не отвечает')}
  if(active&&age>=7&&!paused){paused=true;dirty=false;drag=pending=null;logEvent('Нет связи 7 с')}
