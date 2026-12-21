@@ -3,7 +3,8 @@
 @font-face{font-family:Squares;src:url(art/squares.woff2) format("woff2");font-weight:900;font-display:swap}
 :root{--ink:#17274d;--sky:#425995;--orange:#f66821;--paper:#f0efed}
 *{box-sizing:border-box;touch-action:none;user-select:none}body{margin:0;background:var(--ink);color:white;font:900 16px Squares,Arial,sans-serif;overflow:hidden}
-canvas,#menu{position:fixed;inset:0;width:100%;height:100%} [hidden]{display:none!important}
+canvas,#menu{position:fixed;inset:0;width:100%;height:100%}
+#game{margin:auto;width:min(100vw,150vh);height:min(100vh,66.6666667vw);aspect-ratio:3/2} [hidden]{display:none!important}
 #menu{display:flex;align-items:center;padding:4vw;color:var(--ink);background:var(--paper);isolation:isolate}
 #menu:before{content:"";position:absolute;inset:5% -5% 5% 33%;border-radius:3vw;background:radial-gradient(ellipse at 30% 37%,#627bb3,#293e76 46%,#101b38 90%);z-index:-3}
 #menu:after{content:"";position:absolute;inset:0;pointer-events:none;opacity:.21;mix-blend-mode:multiply;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='170' height='170'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.55' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Cpath fill='white' filter='url(%23g)' d='M0 0h170v170H0z'/%3E%3C/svg%3E");z-index:-1}
@@ -90,18 +91,20 @@ function dot(x,y,r,f,st,w){oval(x,y,r,r,f,st,w)}
 function path(a,f,st,w=3){c.beginPath();c.moveTo(a[0],a[1]);for(let i=2;i<a.length;i+=2)c.lineTo(a[i],a[i+1]);if(f){c.closePath();c.fillStyle=f;c.fill()}if(st){c.strokeStyle=st;c.lineWidth=w;c.stroke()}}
 function line(x,y,u,v,w,f){path([x,y,u,v],null,f,w)}
 function txt(a,x,y,h,f=white,it=true){c.fillStyle=f;c.font='900 '+h+'px Squares,Arial';c.textAlign='center';c.fillText(a,x,y)}
-let quality=1,slowTicks=0,gym=null,gear=null
+const fieldWidth=1620,fieldHeight=1080
+let gym=null,gear=null
 function resize(){
  if(!host||!Number.isFinite(innerWidth)||!Number.isFinite(innerHeight)||innerWidth<2||innerHeight<2)return
  renderSize()
 }
 function renderSize(){
- let d=Math.min(devicePixelRatio||1,host?Math.min(1920/innerWidth,1080/innerHeight):2,2),W=innerWidth,H=innerHeight;d*=quality;canvas.width=Math.round(W*d);canvas.height=Math.round(H*d)
- scale=Math.min(W/386,H/640);ox=W/2-200*scale;oy=H/2-320*scale
- c.setTransform(d*scale,0,0,d*scale,d*ox,d*oy);c.lineJoin=c.lineCap='round'
+ // Native cube raster. CSS alone scales the preview on other screens.
+ canvas.width=fieldWidth;canvas.height=fieldHeight
+ scale=fieldHeight/640;ox=fieldWidth/2-200*scale;oy=0
+ c.setTransform(scale,0,0,scale,ox,oy);c.lineJoin=c.lineCap='round'
  let a=-ox/scale,b=400-a,z=-oy/scale,g=c.createLinearGradient(0,z,0,374)
  if(gym?.naturalWidth&&gear?.naturalWidth){
- const w=Math.max(b-a,850),top=Math.min(z,0),bottom=Math.max(640-z,640)
+ const w=Math.max(b-a,640*1672/941),top=Math.min(z,0),bottom=Math.max(640-z,640)
  rect(a,top,b-a,bottom-top,navy)
  c.drawImage(gym,0,0,1672,592,200-w/2,top,w,378-top)
  c.drawImage(gym,0,591,1672,350,200-w/2,377.5,w,bottom-377.5)
@@ -496,10 +499,7 @@ function tick(){
  measurePaint();samples++
  if(t-since>=.5){
  fps=Math.round(samples/(t-since));samples=0;since=t
- slowTicks=fps<46&&!document.hidden?slowTicks+1:0
- if(slowTicks>=3&&quality>.76&&canvas.width*canvas.height>1100000){
- quality=.75;slowTicks=0;resize()
- }
+
  }
  if(location.search.includes('debug')){
  const stale=t-seen>3
@@ -560,7 +560,7 @@ async function displayCode(buf){
 function makeQR(){
  if(!presenter||!liveCode||!window.qrcode)return
  const q=qrcode(0,'M')
- q.addData(location.origin+location.pathname+'?v=18#'+liveCode);q.make()
+ q.addData(location.origin+location.pathname+'?v=19#'+liveCode);q.make()
  qr.innerHTML=q.createSvgTag({cellSize:6,margin:24,scalable:true})
 }
 function load(lib,cb){
@@ -1060,7 +1060,7 @@ function report(){
  const os=diag.version||u.match(/Android [\d.]+|(?:iPhone )?OS [\d_]+/i)?.[0]||'—'
  const browser=u.match(/(?:SamsungBrowser|YaBrowser|EdgA|Firefox|FxiOS|CriOS|OPR)\/[\d.]+/i)?.[0]||u.match(/(?:Chrome|Version)\/[\d.]+/)?.[0]||'—'
  const avg=pings.length?Math.round(pings.reduce((a,b)=>a+b)/pings.length):'—'
- return ['ПАРМА v18 • '+new Date().toISOString()+' • '+(rejected?'завершено':paused?'пауза':active?'игра':reserved?'ожидание старта':'подключение'),
+ return ['ПАРМА v19 • '+new Date().toISOString()+' • '+(rejected?'завершено':paused?'пауза':active?'игра':reserved?'ожидание старта':'подключение'),
  os+' • '+(diag.model||'—')+' • '+browser,networkInfo()+' • '+Math.round(t-startedAt)+' с • QR '+(diag.tag||'—'),
  'Маршрут '+via+' • RTC '+(pc?.connectionState||'—')+' • ответ '+(seen?(t-seen).toFixed(1)+' с назад':'—'),
  'RTT среднее / макс. '+avg+' / '+(pings.length?Math.max(...pings):'—')+' мс',
