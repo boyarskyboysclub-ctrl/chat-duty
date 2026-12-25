@@ -69,10 +69,31 @@ body.presenter #qr{font-size:5.5vw}
 #diagnostic #hideReport{background:#374c73}
 #report{font:14px/1.45 monospace;flex:1;min-height:0;border:0;border-radius:12px;padding:12px;resize:none;touch-action:pan-y;user-select:text;-webkit-user-select:text;background:#f2f5fc;color:#102144}
 #copyNote{font:14px/1.3 Arial}
+/* Operator view uses the same coordinate system as the canvas, including between rounds. */
+#cubeFrame{display:contents}
+body.cube{background:#000}
+.cube #cubeFrame{display:block;position:fixed;left:50%;top:50%;overflow:hidden;transform:translate(-50%,-50%) scale(var(--zoom,1))}
+.cube #game,.cube #menu,.cube #tools,.cube #pauseBox,.cube #alert{position:absolute}
+.cube #game{width:100%;height:100%}
+.cube #menu{padding:65px;align-items:center;overflow:hidden}
+body.cube #menu:before{inset:54px -81px 54px 49%;border-radius:49px}
+.cube #streak{clip-path:polygon(0 95%,64% 38%,0 87%,0 85%,64% 38%,0 100%)}
+body.cube #hero{top:50%;left:73%;width:648px;filter:drop-shadow(0 19px 17px #1015344d)}
+body.cube #copy{width:680px}
+.cube small{font-size:18px;gap:16px}
+.cube .crest{width:89px}
+.cube h1{font-size:210px;margin:38px 0 26px}
+body.cube #copy p,body.cube p{position:static;color:inherit;text-align:inherit;font-size:29px}
+.cube button,.cube #pauseBox button{position:static;width:auto;font-size:32px;padding:16px 40px;margin-top:32px}
+.cube #tools{right:49px;bottom:15px;width:auto;color:var(--ink);font-size:14px}
+.cube #pauseBox{padding:98px;font-size:32px}
+.cube #pauseBox strong{font-size:108px}
 </style>
+<main id="cubeFrame">
 <canvas id="game"></canvas>
 <section id="menu"><div id="streak"></div><div id="hero" aria-hidden="true"></div><div id="copy"><small><img class="crest" src="art/crest.png" alt="Бетсити Парма">БЕТСИТИ ПАРМА<br>ПЕРМЬ</small><h1 id="headline">БРОСОК<br><em>НА КУБЕ</em></h1><p id="desc">Телефон — твой геймпад.<br>На броски — 30 секунд.</p><button id="go" hidden>Играть</button></div><div id="card"><div id="qr">Подключаем куб…</div><p>Одно подключение</p></div></section>
 <button id="more" aria-label="Диагностика связи" hidden>•••</button><section id="diagnostic" hidden><div>СВЯЗЬ <button id="hideReport">Закрыть</button></div><textarea id="report" aria-label="Отчёт о связи" readonly></textarea><span id="copyNote" role="status"></span><button id="copyReport">Скопировать отчёт</button></section><section id="pauseBox" hidden><strong>ПАУЗА</strong><p id="pauseText" role="status"></p><button id="again" hidden>Продолжить игру</button><button id="drop" hidden>Сбросить игрока</button></section><div id="tools"><a id="renew">Обновить код</a><a id="wide">На весь экран</a></div><section id="pad" hidden><header><img class="crest" src="art/crest.png" alt="">ПАРМА</header><div id="well"><div id="knob"></div></div><footer><span id="hint">ТЯНИ ВНИЗ</span>СМОТРИ НА КУБ</footer></section><div id="alert" hidden>Восстанавливаем связь…</div>
+</main>
 <script>
 const $=i=>document.getElementById(i),canvas=$('game'),c=canvas.getContext('2d',{alpha:false,desynchronized:true}),menu=$('menu'),go=$('go'),desc=$('desc'),qr=$('qr'),warn=$('alert')
 window.addEventListener?.('hashchange',()=>location.reload())
@@ -93,6 +114,18 @@ function line(x,y,u,v,w,f){path([x,y,u,v],null,f,w)}
 function txt(a,x,y,h,f=white,it=true){c.fillStyle=f;c.font='900 '+h+'px Squares,Arial';c.textAlign='center';c.fillText(a,x,y)}
 const fieldWidth=1620,fieldHeight=1080
 let gym=null,gear=null
+function fitCube(){
+ const frame=$('cubeFrame')
+ frame.style.width=fieldWidth+'px'
+ frame.style.height=fieldHeight+'px'
+ frame.style.setProperty('--zoom',Math.min(innerWidth/fieldWidth,innerHeight/fieldHeight))
+}
+if(host){
+ document.body.classList.add('cube')
+ fitCube()
+ window.addEventListener('resize',fitCube)
+ document.addEventListener('fullscreenchange',fitCube)
+}
 function resize(){
  if(!host||!Number.isFinite(innerWidth)||!Number.isFinite(innerHeight)||innerWidth<2||innerHeight<2)return
  renderSize()
@@ -156,7 +189,7 @@ function renderSize(){
  }
  bg=document.createElement('canvas');bg.width=canvas.width;bg.height=canvas.height;bg.getContext('2d').drawImage(canvas,0,0)
 }
-if(host)onresize=resize;else canvas.hidden=true
+if(!host)canvas.hidden=true
 function ball(x,y,r,t){
  if(gear?.naturalWidth){
  c.save();c.translate(x,y);c.rotate(t);c.drawImage(gear,969,225,539,541,-r,-r,r*2,r*2);c.restore();return
@@ -354,6 +387,7 @@ function draw(){
  projectile(s);c.restore()
  }
  burst();c.restore()
+ if(finish)return
  const bar=c.createLinearGradient(22,0,378,68)
  bar.addColorStop(0,blue);bar.addColorStop(.52,navy);bar.addColorStop(1,blue)
  panel(22,9,356,63,14,bar)
@@ -557,12 +591,15 @@ function tick(){
  }
  }
  if(finish){
- panel(41,210,318,165,18,navy);txt('ИТОГ РАУНДА',200,241,16)
- big(s.pts+' ОЧК.',200,321,87,white,276);txt('БРОСКОВ   /   '+s.n,200,352,16)
+ rect(-ox/scale,0,fieldWidth/scale,fieldHeight/scale,'#07153599')
+ panel(-48,176,496,288,24,navy)
+ txt('ИТОГ РАУНДА',200,233,24,gold)
+ big(s.pts+' ОЧК.',200,365,136,white,440)
+ txt('БРОСКОВ   /   '+s.n,200,425,22)
  if(host&&location.search.includes('debug')){
- rect(15,382,370,60,navy)
- txt(via+'   /   RTT '+median(pings)+' мс   /   '+fps+' FPS',200,406,15,white,false)
- txt('ПРИЁМ → ОТРИСОВКА   '+median(renderMs)+' мс',200,428,14,gold,false)
+ rect(15,480,370,60,navy)
+ txt(via+'   /   RTT '+median(pings)+' мс   /   '+fps+' FPS',200,504,15,white,false)
+ txt('ПРИЁМ → ОТРИСОВКА   '+median(renderMs)+' мс',200,526,14,gold,false)
  }
  if(host&&t-finish>3.5)lobby()
  
@@ -611,7 +648,7 @@ async function displayCode(buf){
 function makeQR(){
  if(!presenter||!liveCode||!window.qrcode)return
  const q=qrcode(0,'M')
- q.addData(location.origin+location.pathname+'?v=22&via='+hints+'#'+liveCode);q.make()
+ q.addData(location.origin+location.pathname+'?v=23&via='+hints+'#'+liveCode);q.make()
  qr.innerHTML=q.createSvgTag({cellSize:6,margin:24,scalable:true})
 }
 function load(lib,cb){
@@ -1255,7 +1292,7 @@ function report(){
  const os=diag.version||u.match(/Android [\d.]+|(?:iPhone )?OS [\d_]+/i)?.[0]||'—'
  const browser=u.match(/(?:SamsungBrowser|YaBrowser|EdgA|Firefox|FxiOS|CriOS|OPR)\/[\d.]+/i)?.[0]||u.match(/(?:Chrome|Version)\/[\d.]+/)?.[0]||'—'
  const avg=pings.length?Math.round(pings.reduce((a,b)=>a+b)/pings.length):'—'
- return ['ПАРМА v22 • '+new Date().toISOString()+' • '+(rejected?'завершено':paused?'пауза':active?'игра':reserved?'ожидание старта':'подключение'),
+ return ['ПАРМА v23 • '+new Date().toISOString()+' • '+(rejected?'завершено':paused?'пауза':active?'игра':reserved?'ожидание старта':'подключение'),
  os+' • '+(diag.model||'—')+' • '+browser,networkInfo()+' • '+Math.round(t-startedAt)+' с • QR '+(diag.tag||'—'),
  'Каналы куба при выдаче QR '+listMask(hints)+' • проверены на телефоне '+listMask(verified()),
  'Маршрут '+via+' • RTC '+(pc?.connectionState||'—')+' • ответ '+(seen?(t-seen).toFixed(1)+' с назад':'—'),
